@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { layout } from "./layout";
+import { layout, layoutKey } from "./layout";
 import type { GEdge, GNode, Graph } from "../types";
 
 const n = (id: string, extra: Partial<GNode> = {}): GNode => ({ id, k: "task", title: id, s: "todo", by: "ai", ...extra });
@@ -26,6 +26,15 @@ describe("layout", () => {
   it("layout_ignores_start_edges_cycle", async () => {
     const p = await layout(g([n("n1"), n("n2")], [e("e1", "n1", "n2"), e("e2", "n2", "n1", "start")]));
     expect(p.get("n2")!.y).toBeGreaterThan(p.get("n1")!.y);
+  });
+
+  it("layout_key_ignores_status_but_not_structure", () => {
+    const base = g([n("n1"), n("n2")], [e("e1", "n1", "n2")]);
+    const statusOnly = g([n("n1", { s: "done", result: "x" }), n("n2", { s: "run", pct: 30 })], [e("e1", "n1", "n2")]);
+    expect(layoutKey(statusOnly)).toBe(layoutKey(base));
+    expect(layoutKey(g([n("n1"), n("n2"), n("n3")], [e("e1", "n1", "n2")]))).not.toBe(layoutKey(base));
+    expect(layoutKey(g([n("n1"), n("n2", { pos: [1, 2] })], [e("e1", "n1", "n2")]))).not.toBe(layoutKey(base));
+    expect(layoutKey(g([n("n1"), n("n2")], [e("e1", "n1", "n2", "start")]))).not.toBe(layoutKey(base));
   });
 
   it("layout_300_nodes_fast", async () => {

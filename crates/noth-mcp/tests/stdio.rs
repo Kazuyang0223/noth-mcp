@@ -81,6 +81,12 @@ fn full_session() {
     assert!(!err);
     let (_, n) = m.call("get", json!({"id":"n4"}));
     assert_eq!(n["s"], "done");
+    // batch whose items depend on each other must still replay identically (export → import)
+    m.call("put", json!({"nodes":[{"ref":"x","title":"X"},{"ref":"y","title":"Y","after":["x"]}]}));
+    let (err, _) = m.call("set", json!({"items":[{"id":"n6","s":"done"},{"id":"n7","s":"run"}]}));
+    assert!(!err);
+    let st = noth_core::store::Store::open(d.path().to_path_buf()).unwrap();
+    st.import(&st.export("default").unwrap()).expect("export of batch-set project must import");
 
     let (err, r) = m.call("set", json!({"id":"n5","s":"ok"}));
     assert!(err);

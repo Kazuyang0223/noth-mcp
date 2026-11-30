@@ -224,6 +224,15 @@ pub fn set(g: &mut Graph, req: SetReq, by: Actor, ev: &mut Vec<Event>) -> Result
     Ok(())
 }
 
+/// Several `set`s applied as one unit (one event), so replay runs drift/settle exactly as live did.
+pub fn set_batch(g: &mut Graph, items: Vec<SetReq>, by: Actor, ev: &mut Vec<Event>) -> Result<()> {
+    for r in &items {
+        apply_fields(node_mut(g, &r.id)?, &r.f)?;
+    }
+    ev.push(Event::new(by, "setn", None, serde_json::json!({ "items": items })));
+    Ok(())
+}
+
 pub fn pick(g: &mut Graph, id: &str, to: Vec<String>, by: Actor, ev: &mut Vec<Event>) -> Result<()> {
     let n = g.node(id).ok_or_else(|| NothError::NotFound(id.into()))?;
     if n.k != NodeKind::Branch {

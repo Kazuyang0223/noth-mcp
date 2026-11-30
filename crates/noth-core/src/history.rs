@@ -58,6 +58,10 @@ pub fn replay(events: &[Event], upto: u64) -> Result<Graph> {
                 let f: Fields = serde_json::from_value(e.v.clone())?;
                 ops::set(&mut g, SetReq { id: id()?, f }, e.by, &mut scratch)?;
             }
+            "setn" => {
+                let items: Vec<SetReq> = serde_json::from_value(e.v.get("items").cloned().unwrap_or_default())?;
+                ops::set_batch(&mut g, items, e.by, &mut scratch)?;
+            }
             "pick" => {
                 let to: Vec<String> = serde_json::from_value(e.v.get("to").cloned().unwrap_or_default())?;
                 ops::pick(&mut g, &id()?, to, e.by, &mut scratch)?;

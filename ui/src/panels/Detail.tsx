@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { openPath } from "@tauri-apps/plugin-opener";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { api } from "../api";
 import { useStore, useT } from "../store";
 import { Segmented } from "../ui/Switch";
@@ -127,7 +127,8 @@ export function Detail() {
             <div className="files">
               {(n.files ?? []).map((f) => (
                 <div key={f} className="file">
-                  <span onClick={() => run(openPath(f))}>📎 {f}</span>
+                  {/* Reveal in Explorer rather than open: paths come from the AI and may be executables. */}
+                  <span onClick={() => run(revealItemInDir(f))}>📎 {f}</span>
                   {!readOnly && <button className="icon-btn" style={{ height: 20 }} onClick={() => save({ files: (n.files ?? []).filter((x) => x !== f) })}>✕</button>}
                 </div>
               ))}

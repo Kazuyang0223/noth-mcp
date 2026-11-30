@@ -135,7 +135,6 @@ impl Store {
         let m = ProjectMeta { id: id.clone(), name: name.into(), updated: Utc::now() };
         let d = self.dir(&id);
         fs::write(d.join("log.jsonl"), "")?;
-        fs::write(d.join("commits.json"), "[]")?;
         atomic_write(&d.join("graph.json"), &serde_json::to_string(&Graph::default())?)?;
         atomic_write(&d.join("meta.json"), &serde_json::to_string(&m)?)?;
         Ok(m)
@@ -151,9 +150,28 @@ impl Store {
         let p = self.dir(id).join("graph.json");
         let s = read_retry(&p).map_err(|_| NothError::NotFound(format!("project {id}")))?;
         match parse_graph(&s) {
-            Ok(g) => Ok(g),
+            // The log is the source of truth: if it is ahead of graph.json (crash between the
+            // log append and the graph write), rebuild from it.
+            Ok(g) if self.last_seq(id)? <= g.seq => Ok(g),
+            Ok(_) => self.recover(id),
             Err(e) => self.recover(id).map_err(|_| e),
         }
+    }
+
+    fn last_seq(&self, id: &str) -> Result<u64> {
+        Ok(self.events_since(id, 0)?.last().map(|e| e.seq).unwrap_or(0))
+    }
+
+    /// Cut a partial (crash-truncated) last line so the next append starts on a clean line.
+    fn repair_log(&self, id: &str) -> Result<()> {
+        let p = self.dir(id).join("log.jsonl");
+        let s = fs::read(&p)?;
+        if s.is_empty() || s.ends_with(b"\n") {
+            return Ok(());
+        }
+        let keep = s.iter().rposition(|b| *b == b'\n').map(|i| i + 1).unwrap_or(0);
+        OpenOptions::new().write(true).open(&p)?.set_len(keep as u64)?;
+        Ok(())
     }
 
     /// Rebuild a graph from the log (used when graph.json is corrupt).
@@ -187,7 +205,7 @@ impl Store {
         let mut g = prev.clone();
         let mut ev = vec![];
         let r = f(&mut g, &mut ev)?;
-        let last_commit = self.commits(id).ok().and_then(|c| c.last().map(|c| c.seq));
+        let last_commit = self.commits(id)?.last().map(|c| c.seq);
         crate::pipeline::after_write(&prev, &mut g, by, last_commit, &mut ev);
         self.write_events(id, &mut g, ev)?;
         Ok((r, g.seq))
@@ -196,6 +214,7 @@ impl Store {
     fn write_events(&self, id: &str, g: &mut Graph, mut ev: Vec<Event>) -> Result<()> {
         let d = self.dir(id);
         if !ev.is_empty() {
+            self.repair_log(id)?;
             let mut buf = String::new();
             for e in ev.iter_mut() {
                 g.seq += 1;
@@ -214,34 +233,44 @@ impl Store {
     pub fn events_since(&self, id: &str, seq: u64) -> Result<Vec<Event>> {
         let s = read_retry(&self.dir(id).join("log.jsonl"))?;
         let mut out = vec![];
+        // Lines that don't parse (a crash-truncated tail, or a read racing an append) are skipped.
         for line in s.lines().filter(|l| !l.trim().is_empty()) {
-            let e: Event = serde_json::from_str(line)?;
-            if e.seq > seq {
-                out.push(e);
+            if let Ok(e) = serde_json::from_str::<Event>(line) {
+                if e.seq > seq {
+                    out.push(e);
+                }
             }
         }
         Ok(out)
     }
 
+    /// Commits, derived from the `commit` events in the log (no separate file to get out of sync).
     pub fn commits(&self, id: &str) -> Result<Vec<Commit>> {
-        let s = read_retry(&self.dir(id).join("commits.json"))?;
-        Ok(serde_json::from_str(&s)?)
+        Ok(self
+            .events_since(id, 0)?
+            .into_iter()
+            .filter(|e| e.op == "commit")
+            .enumerate()
+            .map(|(i, e)| Commit {
+                c: i as u32 + 1,
+                seq: e.seq,
+                m: e.v.get("m").and_then(|m| m.as_str()).unwrap_or_default().to_string(),
+                by: e.by,
+                ts: e.ts,
+            })
+            .collect())
     }
 
-    /// Named checkpoint: logs a `commit` event, clears drift flags (except skip), records it in commits.json.
+    /// Named checkpoint: logs a `commit` event and clears drift flags (except skip).
     pub fn commit(&self, id: &str, m: &str, by: Actor) -> Result<Commit> {
         let msg = m.to_string();
-        let (_, seq) = self.mutate(id, by, |g, ev| {
+        self.mutate(id, by, |g, ev| {
             crate::drift::clear_on_commit(g);
             ev.push(Event::new(by, "commit", None, serde_json::json!({ "m": msg })));
             Ok(())
         })?;
-        let _lock = self.lock(id)?;
-        let mut all = self.commits(id)?;
-        let c = Commit { c: all.len() as u32 + 1, seq, m: m.into(), by, ts: Utc::now() };
-        all.push(c.clone());
-        fs::write(self.dir(id).join("commits.json"), serde_json::to_string(&all)?)?;
-        Ok(c)
+        self.commits(id)?.into_iter().rev().find(|c| c.m == m && c.by == by)
+            .ok_or_else(|| NothError::Invalid("commit not recorded".into()))
     }
 
     /// Whole project (graph + log + commits) as compact JSON.
@@ -280,7 +309,6 @@ impl Store {
             log.push('\n');
         }
         fs::write(d.join("log.jsonl"), log)?;
-        fs::write(d.join("commits.json"), serde_json::to_string(&b.commits)?)?;
         fs::write(d.join("graph.json"), serde_json::to_string(&b.graph)?)?;
         Ok(m)
     }

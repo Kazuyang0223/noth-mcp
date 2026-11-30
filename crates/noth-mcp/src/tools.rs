@@ -98,14 +98,16 @@ impl Ctx {
             }
             "set" => {
                 let p = self.pid()?;
-                let items: Vec<SetReq> = match a.get("items") {
-                    Some(v) => serde_json::from_value(v.clone())?,
-                    None => vec![serde_json::from_value(a.clone())?],
+                let ((), seq) = match a.get("items") {
+                    Some(v) => {
+                        let items: Vec<SetReq> = serde_json::from_value(v.clone())?;
+                        self.store.mutate(&p, Actor::Ai, |g, ev| ops::set_batch(g, items, Actor::Ai, ev))?
+                    }
+                    None => {
+                        let r: SetReq = serde_json::from_value(a.clone())?;
+                        self.store.mutate(&p, Actor::Ai, |g, ev| ops::set(g, r, Actor::Ai, ev))?
+                    }
                 };
-                let ((), seq) = self.store.mutate(&p, Actor::Ai, |g, ev| {
-                    for r in items { ops::set(g, r, Actor::Ai, ev)?; }
-                    Ok(())
-                })?;
                 Ok(json!({ "seq": seq }))
             }
             "pick" => {

@@ -34,54 +34,54 @@ fn view(s: &Store, id: &str, g: Graph, d: Option<Diff>) -> R<GraphView> {
 }
 
 #[tauri::command]
-pub fn list_projects(s: State<Store>) -> R<Vec<ProjectMeta>> {
+pub async fn list_projects(s: State<'_, Store>) -> R<Vec<ProjectMeta>> {
     s.list().map_err(e)
 }
 
 #[tauri::command]
-pub fn create_project(s: State<Store>, name: String) -> R<ProjectMeta> {
+pub async fn create_project(s: State<'_, Store>, name: String) -> R<ProjectMeta> {
     s.create(&name).map_err(e)
 }
 
 #[tauri::command]
-pub fn load(s: State<Store>, id: String) -> R<GraphView> {
+pub async fn load(s: State<'_, Store>, id: String) -> R<GraphView> {
     let g = s.load(&id).map_err(e)?;
     view(&s, &id, g, None)
 }
 
 #[tauri::command]
-pub fn put(s: State<Store>, id: String, req: PutReq) -> R<PutRes> {
+pub async fn put(s: State<'_, Store>, id: String, req: PutReq) -> R<PutRes> {
     s.mutate(&id, Actor::User, |g, ev| ops::put(g, req, Actor::User, ev)).map(|r| r.0).map_err(e)
 }
 
 #[tauri::command]
-pub fn set(s: State<Store>, id: String, req: SetReq) -> R<()> {
+pub async fn set(s: State<'_, Store>, id: String, req: SetReq) -> R<()> {
     s.mutate(&id, Actor::User, |g, ev| ops::set(g, req, Actor::User, ev)).map(|_| ()).map_err(e)
 }
 
 #[tauri::command]
-pub fn pick(s: State<Store>, id: String, node: String, to: Vec<String>) -> R<()> {
+pub async fn pick(s: State<'_, Store>, id: String, node: String, to: Vec<String>) -> R<()> {
     s.mutate(&id, Actor::User, |g, ev| ops::pick(g, &node, to, Actor::User, ev)).map(|_| ()).map_err(e)
 }
 
 #[tauri::command]
-pub fn answer(s: State<Store>, id: String, node: String, a: String) -> R<()> {
+pub async fn answer(s: State<'_, Store>, id: String, node: String, a: String) -> R<()> {
     s.mutate(&id, Actor::User, |g, ev| ops::answer(g, &node, &a, Actor::User, ev)).map(|_| ()).map_err(e)
 }
 
 #[tauri::command]
-pub fn commit(s: State<Store>, id: String, m: String) -> R<Commit> {
+pub async fn commit(s: State<'_, Store>, id: String, m: String) -> R<Commit> {
     s.commit(&id, &m, Actor::User).map_err(e)
 }
 
 #[tauri::command]
-pub fn history(s: State<Store>, id: String) -> R<Vec<Event>> {
+pub async fn history(s: State<'_, Store>, id: String) -> R<Vec<Event>> {
     s.events_since(&id, 0).map_err(e)
 }
 
 /// Read-only graph as of `seq`, with a diff against the live graph.
 #[tauri::command]
-pub fn graph_at(s: State<Store>, id: String, seq: u64) -> R<GraphView> {
+pub async fn graph_at(s: State<'_, Store>, id: String, seq: u64) -> R<GraphView> {
     let ev = s.events_since(&id, 0).map_err(e)?;
     let old = replay(&ev, seq).map_err(e)?;
     let now = s.load(&id).map_err(e)?;
@@ -90,19 +90,19 @@ pub fn graph_at(s: State<Store>, id: String, seq: u64) -> R<GraphView> {
 }
 
 #[tauri::command]
-pub fn export(s: State<Store>, id: String, path: String) -> R<()> {
+pub async fn export(s: State<'_, Store>, id: String, path: String) -> R<()> {
     std::fs::write(path, s.export(&id).map_err(e)?).map_err(e)
 }
 
 #[tauri::command]
-pub fn import(s: State<Store>, path: String) -> R<ProjectMeta> {
+pub async fn import(s: State<'_, Store>, path: String) -> R<ProjectMeta> {
     let text = std::fs::read_to_string(&path).map_err(|_| "file is not readable UTF-8 JSON".to_string())?;
     s.import(&text).map_err(e)
 }
 
 /// Path of the bundled MCP server (installed next to NOTH.exe).
 #[tauri::command]
-pub fn mcp_path() -> R<String> {
+pub async fn mcp_path() -> R<String> {
     let exe = std::env::current_exe().map_err(e)?;
     let name = if cfg!(windows) { "noth-mcp.exe" } else { "noth-mcp" };
     Ok(exe.parent().unwrap().join(name).to_string_lossy().into_owned())

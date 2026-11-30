@@ -1,15 +1,31 @@
-import ELK from "elkjs/lib/elk.bundled.js";
+import type { ELK as ElkT } from "elkjs/lib/elk-api";
+import workerUrl from "elkjs/lib/elk-worker.min.js?url";
 import type { GNode, Graph } from "../types";
 
-const elk = new ELK();
+let elkP: Promise<ElkT> | null = null;
+/** ELK in a Web Worker when available (keeps the UI responsive on big plans); in-thread otherwise (tests). */
+function elk(): Promise<ElkT> {
+  return (elkP ??=
+    typeof Worker !== "undefined"
+      ? import("elkjs/lib/elk-api.js").then((m) => new m.default({ workerFactory: () => new Worker(workerUrl) }) as ElkT)
+      : import("elkjs/lib/elk.bundled.js").then((m) => new m.default() as ElkT));
+}
 
 export const nodeSize = (n: Pick<GNode, "k">) =>
   n.k === "and" || n.k === "or" ? { w: 76, h: 40 } : n.k === "branch" ? { w: 200, h: 60 } : { w: 230, h: 68 };
 
+/** Everything that affects positions (ids, kinds, manual pos, flow edges). Status changes don't. */
+export function layoutKey(g: Graph): string {
+  return JSON.stringify([
+    g.nodes.map((n) => [n.id, n.k, n.pos ?? null]),
+    g.edges.filter((e) => e.k === "flow").map((e) => [e.id, e.from, e.to]),
+  ]);
+}
+
 /** Top→bottom layered layout (flow edges only); manual `pos` wins. Returns top-left positions. */
 export async function layout(g: Graph): Promise<Map<string, { x: number; y: number }>> {
   const ids = new Set(g.nodes.map((n) => n.id));
-  const res = await elk.layout({
+  const res = await (await elk()).layout({
     id: "root",
     layoutOptions: {
       "elk.algorithm": "layered",

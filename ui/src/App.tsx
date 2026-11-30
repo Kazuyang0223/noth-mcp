@@ -7,6 +7,7 @@ import { Detail } from "./panels/Detail";
 import { History } from "./panels/History";
 import { McpSetup, Settings } from "./panels/Settings";
 import { TitleBar } from "./ui/TitleBar";
+import type { Changed } from "./types";
 
 let booted: Promise<void> | null = null;
 /** Runs once even under StrictMode's double effects (otherwise two "default" projects get created). */
@@ -34,10 +35,10 @@ export function App() {
 
   useEffect(() => {
     boot().catch((e) => useStore.getState().toast(String(e), true));
-    const un = onGraphChanged(async (c) => {
+    // Events that arrive during a reload are queued (latest per project wins), never dropped.
+    const queue: Changed[] = [];
+    const handle = async (c: Changed) => {
       const s = useStore.getState();
-      if (busy.current) return;
-      busy.current = true;
       try {
         if (!s.projects.some((p) => p.id === c.project)) await s.refreshProjects();
         if (c.project !== s.pid) {
@@ -49,9 +50,17 @@ export function App() {
         const after = useStore.getState().view?.graph.nodes ?? [];
         const started = after.find((n) => n.s === "run" && before.get(n.id) !== "run");
         if (started && c.by === "ai" && useStore.getState().settings.follow) useStore.getState().setFocus(started.id);
-      } finally {
-        busy.current = false;
+      } catch (e) {
+        useStore.getState().toast(String(e), true);
       }
+    };
+    const un = onGraphChanged(async (c) => {
+      const i = queue.findIndex((q) => q.project === c.project);
+      if (i >= 0) queue[i] = c; else queue.push(c);
+      if (busy.current) return;
+      busy.current = true;
+      while (queue.length) await handle(queue.shift()!);
+      busy.current = false;
     });
     return () => { un.then((f) => f()); };
   }, []);

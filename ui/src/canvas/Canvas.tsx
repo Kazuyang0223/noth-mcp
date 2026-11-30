@@ -9,7 +9,7 @@ import { useStore, useT } from "../store";
 import { Menu, type MenuItem } from "../ui/Menu";
 import { NodeCard, type CardNode } from "./NodeCard";
 import { Palette } from "./Palette";
-import { layout, nodeSize } from "./layout";
+import { layout, layoutKey, nodeSize } from "./layout";
 import type { GEdge, GraphView, Status } from "../types";
 
 const nodeTypes = { noth: NodeCard };
@@ -57,6 +57,8 @@ export function Canvas() {
   const [menu, setMenu] = useState<{ x: number; y: number; items: MenuItem[] } | null>(null);
   const { setCenter, getZoom, fitView } = useReactFlow();
   const firstFit = useRef<string | null>(null);
+  // Positions are only recomputed when the structure changes (not on status updates).
+  const laid = useRef<{ key: string; pos: Map<string, { x: number; y: number }> }>({ key: "", pos: new Map() });
 
   // Layout whenever the graph changes; keep the previous nodes until the new layout is ready.
   useEffect(() => {
@@ -67,7 +69,11 @@ export function Canvas() {
     const added = new Set(view.diff?.added ?? []);
     const changed = new Set(view.diff?.changed ?? []);
     const titles = new Map(g.nodes.map((n) => [n.id, n.title]));
-    layout(g).then((pos) => {
+    const key = layoutKey(g);
+    const positions = key === laid.current.key
+      ? Promise.resolve(laid.current.pos)
+      : layout(g).then((pos) => { laid.current = { key, pos }; return pos; });
+    positions.then((pos) => {
       if (!alive) return;
       setNodes(g.nodes.map((n) => ({
         id: n.id,
