@@ -1,0 +1,20 @@
+[package]
+name = "noth"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+name = "noth_app"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+noth-core = { path = "../crates/noth-core" }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+serde.workspace = true
+serde_json.workspace = true
+notify = "6"

@@ -1,0 +1,29 @@
+import { useEffect } from "react";
+
+export type MenuItem = { label: string; onClick: () => void } | "sep";
+
+/** Small floating context menu; closes on any outside click or Escape. */
+export function Menu({ x, y, items, onClose }: { x: number; y: number; items: MenuItem[]; onClose: () => void }) {
+  useEffect(() => {
+    const close = () => onClose();
+    const key = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    const t = setTimeout(() => window.addEventListener("pointerdown", close), 0);
+    window.addEventListener("keydown", key);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("keydown", key);
+    };
+  }, [onClose]);
+  const left = Math.min(x, window.innerWidth - 190);
+  const top = Math.min(y, window.innerHeight - items.length * 32 - 12);
+  return (
+    <div className="menu" style={{ left, top }} onPointerDown={(e) => e.stopPropagation()}>
+      {items.map((it, i) =>
+        it === "sep" ? <hr key={i} /> : (
+          <button key={i} onClick={() => { it.onClick(); onClose(); }}>{it.label}</button>
+        ),
+      )}
+    </div>
+  );
+}
