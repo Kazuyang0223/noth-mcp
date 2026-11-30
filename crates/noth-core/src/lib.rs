@@ -1,5 +1,6 @@
 pub mod history;
 pub mod model;
+pub mod ops;
 pub mod store;
 pub mod validate;
 
