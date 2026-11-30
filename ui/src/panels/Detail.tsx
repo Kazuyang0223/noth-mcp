@@ -48,7 +48,55 @@ function Text({ n, f, multiline, readOnly, placeholder, save }: {
     onCommit={(v) => save({ [f]: v })} />;
 }
 
+type Pos = { x: number; y: number } | null;
+const POS_KEY = "noth.detailPos";
+const loadPos = (): Pos => { try { return JSON.parse(localStorage.getItem(POS_KEY) ?? "null"); } catch { return null; } };
+const savePos = (p: Pos) => { try { localStorage.setItem(POS_KEY, JSON.stringify(p)); } catch { /* ignore */ } };
+
+/**
+ * Lets the panel be dragged by its header within its container. Position is remembered;
+ * null means the default bottom-center spot. Kept inside the visible area on resize.
+ */
+function useDraggable() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<Pos>(loadPos);
+  const clamp = (x: number, y: number) => {
+    const el = ref.current, box = el?.parentElement;
+    if (!el || !box) return { x, y };
+    return {
+      x: Math.min(Math.max(0, x), Math.max(0, box.clientWidth - el.offsetWidth)),
+      y: Math.min(Math.max(0, y), Math.max(0, box.clientHeight - 40)),
+    };
+  };
+  useEffect(() => {
+    const fit = () => setPos((p) => (p ? clamp(p.x, p.y) : p));
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
+  const onPointerDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (e.button !== 0 || (e.target as HTMLElement).closest("button, input, textarea")) return;
+    const el = ref.current, box = el?.parentElement;
+    if (!el || !box) return;
+    const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
+    const dx = e.clientX - (r.left - b.left), dy = e.clientY - (r.top - b.top);
+    const header = e.currentTarget;
+    header.setPointerCapture(e.pointerId);
+    let last: Pos = null;
+    const move = (ev: PointerEvent) => { last = clamp(ev.clientX - dx, ev.clientY - dy); setPos(last); };
+    const up = () => {
+      header.removeEventListener("pointermove", move);
+      header.removeEventListener("pointerup", up);
+      if (last) savePos(last);
+    };
+    header.addEventListener("pointermove", move);
+    header.addEventListener("pointerup", up);
+  };
+  const reset = () => { setPos(null); savePos(null); };
+  return { ref, pos, onPointerDown, reset };
+}
+
 export function Detail() {
+  const drag = useDraggable();
   const t = useT();
   const pid = useStore((s) => s.pid);
   const past = useStore((s) => s.past);
@@ -68,8 +116,10 @@ export function Detail() {
   const title = (to: string) => view!.graph.nodes.find((x) => x.id === to)?.title || to;
 
   return (
-    <div className="sheet" onKeyDown={(e) => e.stopPropagation()}>
-      <header>
+    <div ref={drag.ref} className={`sheet${drag.pos ? " moved" : ""}`}
+      style={drag.pos ? { left: drag.pos.x, top: drag.pos.y } : undefined}
+      onKeyDown={(e) => e.stopPropagation()}>
+      <header className="drag" onPointerDown={drag.onPointerDown} onDoubleClick={drag.reset} title={t("detail.dragHint")}>
         <span className="badge">{n.id}</span>
         <span className="badge">{t(`kind.${n.k}`)}</span>
         <span className="hint">{t("detail.by")}: {n.by}</span>

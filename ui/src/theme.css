@@ -169,6 +169,13 @@ textarea, input[type="text"], input:not([type]) { user-select: text; }
   animation: rise 180ms ease-out;
 }
 @keyframes rise { from { opacity: 0; transform: translate(-50%, 12px); } }
+.sheet.moved { bottom: auto; transform: none; animation: none; max-height: 70%; }
+.sheet header.drag { cursor: grab; margin: -16px -18px 10px; padding: 12px 18px 8px; border-radius: 16px 16px 0 0; touch-action: none; }
+.sheet header.drag:active { cursor: grabbing; }
+.sheet header.drag::before {
+  content: ""; position: absolute; left: 50%; top: 6px; width: 36px; height: 4px; margin-left: -18px;
+  border-radius: 2px; background: var(--line-2);
+}
 .drawer {
   position: absolute; top: 0; right: 0; bottom: 0; z-index: 7; width: 340px; display: flex; flex-direction: column;
   background: rgba(13, 11, 18, 0.95); backdrop-filter: blur(24px); border-left: 1px solid var(--line);

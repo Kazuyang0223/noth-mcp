@@ -106,7 +106,8 @@ Right-click an edge to change its kind, give it a label (shown on branch choice 
 
 - **Add a node**: drag Task / Branch / AND / OR from the left palette onto the canvas.
 - **Connect**: drag from a node's bottom handle to another node's top handle.
-- **Edit**: click a node. The panel at the bottom edits title, memo, status, result, tags and files.
+- **Edit**: click a node. The detail panel edits title, memo, status, result, tags and files. Drag its header
+  to move it anywhere; double-click the header to put it back at the bottom center.
   Text saves when you leave the field or press Enter (single-line fields). Escape cancels the edit. If the AI
   changes the same node while you are typing, your text is kept.
 - **Right-click a node**: Start / Stop, Mark done, Mark error, Disable / Enable.
@@ -250,7 +251,7 @@ NOTHで **⋯ → AIと接続（MCP）** を開くと、`noth-mcp.exe` のパス
 
 - **ノードを追加**：左のパレットからキャンバスへドラッグします。
 - **つなぐ**：ノード下側の点から、別のノード上側の点へドラッグします。
-- **編集**：ノードをクリックすると、下に詳細パネルが開きます。
+- **編集**：ノードをクリックすると詳細パネルが開きます。上部をドラッグすると好きな場所へ移動でき、ダブルクリックで下中央に戻ります。
   - フィールドから離れるか、1行の欄でEnterを押すと保存されます。Escで取り消せます。
   - 日本語入力の変換中のEnterでは保存されません。
   - 入力中にAIが同じノードを更新しても、入力中の文字は消えません。

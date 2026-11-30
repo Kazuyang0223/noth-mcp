@@ -49,6 +49,7 @@
   "detail.send": "送信",
   "detail.choose": "進む道を選択",
   "detail.close": "閉じる",
+  "detail.dragHint": "ドラッグで移動・ダブルクリックで元の位置へ",
   "detail.by": "作成者",
   "detail.mode": "判断する人",
   "node.disable": "無効にする",

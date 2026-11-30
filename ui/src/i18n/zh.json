@@ -49,6 +49,7 @@
   "detail.send": "发送",
   "detail.choose": "选择路径",
   "detail.close": "关闭",
+  "detail.dragHint": "拖动以移动 · 双击复位",
   "detail.by": "创建者",
   "detail.mode": "决策者",
   "node.disable": "禁用",

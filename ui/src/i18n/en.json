@@ -49,6 +49,7 @@
   "detail.send": "Send",
   "detail.choose": "Choose a path",
   "detail.close": "Close",
+  "detail.dragHint": "Drag to move · double-click to reset",
   "detail.by": "Created by",
   "detail.mode": "Decided by",
   "node.disable": "Disable",
