@@ -1,0 +1,16 @@
+[package]
+name = "noth-mcp"
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "noth-mcp"
+path = "src/main.rs"
+
+[dependencies]
+noth-core = { path = "../noth-core" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
