@@ -228,6 +228,63 @@ impl Store {
         Ok(serde_json::from_str(&s)?)
     }
 
+    /// Named checkpoint: logs a `commit` event, clears drift flags (except skip), records it in commits.json.
+    pub fn commit(&self, id: &str, m: &str, by: Actor) -> Result<Commit> {
+        let msg = m.to_string();
+        let (_, seq) = self.mutate(id, by, |g, ev| {
+            crate::drift::clear_on_commit(g);
+            ev.push(Event::new(by, "commit", None, serde_json::json!({ "m": msg })));
+            Ok(())
+        })?;
+        let _lock = self.lock(id)?;
+        let mut all = self.commits(id)?;
+        let c = Commit { c: all.len() as u32 + 1, seq, m: m.into(), by, ts: Utc::now() };
+        all.push(c.clone());
+        fs::write(self.dir(id).join("commits.json"), serde_json::to_string(&all)?)?;
+        Ok(c)
+    }
+
+    /// Whole project (graph + log + commits) as compact JSON.
+    pub fn export(&self, id: &str) -> Result<String> {
+        let b = crate::history::Bundle {
+            v: 1,
+            meta: self.meta(id)?,
+            graph: self.load(id)?,
+            log: self.events_since(id, 0)?,
+            commits: self.commits(id)?,
+        };
+        Ok(serde_json::to_string(&b)?)
+    }
+
+    /// Import a bundle as a NEW project. Rejects non-JSON, unknown versions, and graphs that don't match their log.
+    pub fn import(&self, json: &str) -> Result<ProjectMeta> {
+        let b: crate::history::Bundle = serde_json::from_str(json).map_err(|e| NothError::Json(e.to_string()))?;
+        if b.v != 1 {
+            return Err(NothError::Invalid(format!("unsupported bundle version {}", b.v)));
+        }
+        let strip = |g: &Graph| {
+            let mut g = g.clone();
+            g.nodes.iter_mut().for_each(|n| { n.t0 = None; n.t1 = None; });
+            g
+        };
+        let last = b.log.last().map(|e| e.seq).unwrap_or(0);
+        let r = crate::history::replay(&b.log, last)?;
+        if strip(&r) != strip(&b.graph) {
+            return Err(NothError::Invalid("graph does not match its log".into()));
+        }
+        let m = self.create(&format!("{} (imported)", b.meta.name))?;
+        let d = self.dir(&m.id);
+        let mut log = String::new();
+        for e in &b.log {
+            log.push_str(&serde_json::to_string(e)?);
+            log.push('\n');
+        }
+        fs::write(d.join("log.jsonl"), log)?;
+        fs::write(d.join("commits.json"), serde_json::to_string(&b.commits)?)?;
+        fs::write(d.join("graph.json"), serde_json::to_string(&b.graph)?)?;
+        Ok(m)
+    }
+
     pub fn last_used(&self) -> Option<String> {
         let s = fs::read_to_string(self.root.join("state.json")).ok()?;
         let v: serde_json::Value = serde_json::from_str(&s).ok()?;
