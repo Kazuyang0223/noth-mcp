@@ -54,6 +54,8 @@
   "node.disable": "Disable",
   "node.enable": "Enable",
   "node.markRun": "Mark working",
+  "node.start": "Start",
+  "node.stop": "Stop (pause)",
   "node.markDone": "Mark done",
   "node.markErr": "Mark error",
   "node.noDelete": "Nodes cannot be deleted. Disable them instead.",

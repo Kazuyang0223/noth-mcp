@@ -58,7 +58,7 @@ fn full_session() {
     let list = m.req("tools/list", json!({}));
     let tools = list["result"]["tools"].as_array().unwrap();
     let names: Vec<_> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, vec!["proj", "get", "put", "set", "pick", "ask", "commit"]);
+    assert_eq!(names, vec!["proj", "get", "put", "set", "start", "stop", "pick", "ask", "commit"]);
     let size = serde_json::to_string(&list["result"]).unwrap().len();
     assert!(size < 2500, "tools/list is {size} bytes");
 
@@ -91,6 +91,20 @@ fn full_session() {
     let (err, r) = m.call("set", json!({"id":"n5","s":"ok"}));
     assert!(err);
     assert!(r["err"].is_string());
+
+    // start / stop by node id (single id or list)
+    m.call("put", json!({"nodes":[{"ref":"w","title":"W"}]}));
+    let (err, r) = m.call("start", json!({"id":"n8"}));
+    assert!(!err, "{r}");
+    let (_, n) = m.call("get", json!({"id":"n8"}));
+    assert_eq!(n["s"], "run");
+    let (err, _) = m.call("stop", json!({"id":["n8"]}));
+    assert!(!err);
+    let (_, n) = m.call("get", json!({"id":"n8"}));
+    assert_eq!(n["s"], "todo");
+    assert_eq!(n["paused"], true);
+    let (err, _) = m.call("start", json!({"id":"n4"}));
+    assert!(err, "gates cannot be started");
 
     let (err, _) = m.call("commit", json!({"m":"plan"}));
     assert!(!err);

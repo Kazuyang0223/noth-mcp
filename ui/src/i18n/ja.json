@@ -54,6 +54,8 @@
   "node.disable": "無効にする",
   "node.enable": "有効にする",
   "node.markRun": "作業中にする",
+  "node.start": "開始",
+  "node.stop": "停止（一時停止）",
   "node.markDone": "完了にする",
   "node.markErr": "エラーにする",
   "node.noDelete": "ノードは削除できません。無効にしてください。",

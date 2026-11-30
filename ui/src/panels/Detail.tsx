@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { api } from "../api";
 import { useStore, useT } from "../store";
@@ -7,20 +7,45 @@ import type { Fields, GNode, Status } from "../types";
 
 const STATUSES: Status[] = ["todo", "run", "done", "err", "ask", "off"];
 
-/** Text field that saves on blur; re-mounts (picks up AI edits) when the stored value changes. */
+/**
+ * Edit-in-place field. Saves on blur (and Enter for single-line). While focused, outside updates
+ * (e.g. the AI editing the same node) don't clobber what the user is typing; when not focused it
+ * follows the stored value. Enter during IME composition (Japanese/Chinese input) is ignored.
+ * Escape reverts.
+ */
+export function Field({ value, onCommit, multiline, readOnly, placeholder }: {
+  value: string; onCommit: (v: string) => void; multiline?: boolean; readOnly?: boolean; placeholder?: string;
+}) {
+  const [draft, setDraft] = useState(value);
+  const focused = useRef(false);
+  const cancel = useRef(false);
+  useEffect(() => { if (!focused.current) setDraft(value); }, [value]);
+  const common = {
+    value: draft,
+    readOnly,
+    placeholder,
+    onFocus: () => { focused.current = true; cancel.current = false; },
+    onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft(e.target.value),
+    onBlur: () => {
+      focused.current = false;
+      if (cancel.current) { setDraft(value); return; }
+      if (draft !== value) onCommit(draft);
+    },
+    onKeyDown: (e: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      if (e.nativeEvent.isComposing || e.keyCode === 229) return;
+      if (e.key === "Escape") { cancel.current = true; e.currentTarget.blur(); }
+      else if (e.key === "Enter" && !multiline) e.currentTarget.blur();
+    },
+  };
+  return multiline ? <textarea className="textarea" {...common} /> : <input className="input" {...common} />;
+}
+
 function Text({ n, f, multiline, readOnly, placeholder, save }: {
   n: GNode; f: "title" | "body" | "result" | "err"; multiline?: boolean; readOnly: boolean; placeholder?: string;
   save: (f: Fields) => void;
 }) {
-  const v = n[f] ?? "";
-  const props = {
-    key: `${n.id}:${v}`,
-    defaultValue: v,
-    readOnly,
-    placeholder,
-    onBlur: (e: { target: { value: string } }) => e.target.value !== v && save({ [f]: e.target.value }),
-  };
-  return multiline ? <textarea className="textarea" {...props} /> : <input className="input" {...props} />;
+  return <Field key={`${n.id}:${f}`} value={n[f] ?? ""} multiline={multiline} readOnly={readOnly} placeholder={placeholder}
+    onCommit={(v) => save({ [f]: v })} />;
 }
 
 export function Detail() {
@@ -33,6 +58,7 @@ export function Detail() {
   const select = useStore((s) => s.select);
   const run = useStore((s) => s.run);
   const [answer, setAnswer] = useState("");
+  useEffect(() => setAnswer(""), [id]); // a draft answer belongs to one node
   const n = view?.graph.nodes.find((x) => x.id === id);
   if (!n || !pid) return null;
   const readOnly = !!past;
@@ -97,7 +123,7 @@ export function Detail() {
             {n.a ? <div style={{ marginTop: 4 }}>→ {n.a}</div> : !readOnly && n.k !== "branch" && (
               <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
                 <input className="input" placeholder={t("detail.answer")} value={answer} onChange={(e) => setAnswer(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter" && answer.trim()) { run(api.answer(pid, n.id, answer.trim())); setAnswer(""); } }} />
+                  onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229 && answer.trim()) { run(api.answer(pid, n.id, answer.trim())); setAnswer(""); } }} />
                 <button className="btn primary" disabled={!answer.trim()}
                   onClick={() => { run(api.answer(pid, n.id, answer.trim())); setAnswer(""); }}>{t("detail.send")}</button>
               </div>
@@ -115,10 +141,10 @@ export function Detail() {
           )}
           <div className="field">
             <label>{t("detail.tags")}</label>
-            <input className="input" key={`${n.id}:${(n.tags ?? []).join(",")}`} defaultValue={(n.tags ?? []).join(", ")} readOnly={readOnly}
-              placeholder={t("detail.tagsHint")}
-              onBlur={(e) => {
-                const tags = e.target.value.split(",").map((s) => s.trim()).filter(Boolean);
+            <Field key={`${n.id}:tags`} value={(n.tags ?? []).join(", ")} readOnly={readOnly} placeholder={t("detail.tagsHint")}
+              onCommit={(v) => {
+                // accept ASCII and full-width commas (common with Japanese/Chinese input)
+                const tags = v.split(/[,、，]/).map((s) => s.trim()).filter(Boolean);
                 if (tags.join(",") !== (n.tags ?? []).join(",")) save({ tags });
               }} />
           </div>

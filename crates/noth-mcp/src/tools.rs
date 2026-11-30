@@ -20,6 +20,10 @@ pub fn list() -> Value {
           "inputSchema": obj(json!({ "nodes": s("array"), "edges": s("array") }), &[]) },
         { "name": "set", "description": "Update node: id,s:todo|run|done|err|ask|off,result,err,pct,... Batch: items[]",
           "inputSchema": obj(json!({ "id": s("string"), "s": s("string"), "items": s("array") }), &[]) },
+        { "name": "start", "description": "Start task node(s) now (->run, unpause). id: string|array",
+          "inputSchema": obj(json!({ "id": {} }), &["id"]) },
+        { "name": "stop", "description": "Stop task node(s) (pause; run->todo). id: string|array",
+          "inputSchema": obj(json!({ "id": {} }), &["id"]) },
         { "name": "pick", "description": "Choose branch output node id(s)",
           "inputSchema": obj(json!({ "id": s("string"), "to": {} }), &["id", "to"]) },
         { "name": "ask", "description": "Ask user (node->orange). wait=sec blocks for answer",
@@ -38,6 +42,15 @@ type R = Result<Value, NothError>;
 
 fn arg_str<'a>(a: &'a Value, k: &str) -> Result<&'a str, NothError> {
     a.get(k).and_then(|v| v.as_str()).ok_or_else(|| NothError::Invalid(format!("missing {k}")))
+}
+
+/// Accepts "n1" or ["n1","n2"].
+fn ids_of(v: &Value) -> Result<Vec<String>, NothError> {
+    match v {
+        Value::String(s) => Ok(vec![s.clone()]),
+        Value::Array(_) => Ok(serde_json::from_value(v.clone())?),
+        _ => Err(NothError::Invalid("id must be a string or array".into())),
+    }
 }
 
 impl Ctx {
@@ -110,13 +123,18 @@ impl Ctx {
                 };
                 Ok(json!({ "seq": seq }))
             }
+            "start" | "stop" => {
+                let p = self.pid()?;
+                let ids = ids_of(&a["id"])?;
+                let ((), seq) = self.store.mutate(&p, Actor::Ai, |g, ev| {
+                    if name == "start" { ops::start(g, ids, Actor::Ai, ev) } else { ops::stop(g, ids, Actor::Ai, ev) }
+                })?;
+                Ok(json!({ "seq": seq }))
+            }
             "pick" => {
                 let p = self.pid()?;
                 let id = arg_str(a, "id")?.to_string();
-                let to: Vec<String> = match &a["to"] {
-                    Value::String(s) => vec![s.clone()],
-                    v => serde_json::from_value(v.clone())?,
-                };
+                let to = ids_of(&a["to"])?;
                 let ((), seq) = self.store.mutate(&p, Actor::Ai, |g, ev| ops::pick(g, &id, to, Actor::Ai, ev))?;
                 Ok(json!({ "seq": seq }))
             }

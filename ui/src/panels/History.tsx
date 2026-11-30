@@ -58,7 +58,7 @@ export function History() {
       </header>
       <div style={{ padding: "4px 14px 10px", display: "flex", gap: 8 }}>
         <input className="input" placeholder={t("hist.commitPh")} value={msg} disabled={!!past}
-          onChange={(e) => setMsg(e.target.value)} onKeyDown={(e) => e.key === "Enter" && doCommit()} />
+          onChange={(e) => setMsg(e.target.value)} onKeyDown={(e) => e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229 && doCommit()} />
         <button className="btn primary" disabled={!msg.trim() || !!past} onClick={doCommit}>{t("hist.commit")}</button>
       </div>
       <div style={{ padding: "0 14px 8px" }}>

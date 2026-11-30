@@ -134,6 +134,15 @@ pub fn settle(prev: &Graph, g: &mut Graph, ev: &mut Vec<Event>) {
     for _ in 0..MAX_PASSES {
         let mut changed = false;
         let cut = pruned(g);
+        // A branch revived by a re-pick needs a fresh decision: forget its old choice.
+        for n in g.nodes.iter_mut() {
+            if n.k == NodeKind::Branch && n.off_by == Some(OffBy::Pick) && !cut.contains(&n.id) && !n.picked.is_empty() {
+                n.picked.clear();
+                ev.push(Event::new(Actor::Sys, "set", Some(&n.id), serde_json::json!({ "picked": [] })));
+                changed = true;
+            }
+        }
+        let cut = if changed { pruned(g) } else { cut };
         let updates: Vec<(String, Status, Option<OffBy>)> = g
             .nodes
             .iter()

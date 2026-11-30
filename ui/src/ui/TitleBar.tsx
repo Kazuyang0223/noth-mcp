@@ -40,7 +40,7 @@ export function TitleBar() {
   return (
     <div className="titlebar">
       <span className="brand">NOTH</span>
-      <select className="select" value={s.pid ?? ""} onChange={(e) => s.open(e.target.value)}>
+      <select className="select" value={s.pid ?? ""} onChange={(e) => s.run(s.open(e.target.value))}>
         {s.projects.length === 0 && <option value="">{t("proj.none")}</option>}
         {s.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select>

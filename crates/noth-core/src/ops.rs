@@ -233,6 +233,50 @@ pub fn set_batch(g: &mut Graph, items: Vec<SetReq>, by: Actor, ev: &mut Vec<Even
     Ok(())
 }
 
+fn task_nodes(g: &Graph, ids: &[String]) -> Result<()> {
+    if ids.is_empty() {
+        return Err(NothError::Invalid("no node ids".into()));
+    }
+    for id in ids {
+        let n = g.node(id).ok_or_else(|| NothError::NotFound(id.clone()))?;
+        if n.k != NodeKind::Task {
+            return Err(NothError::Invalid(format!("{id} is not a task")));
+        }
+    }
+    Ok(())
+}
+
+/// Start task nodes now: status `run`, clears `paused`. Disabled nodes can't be started.
+pub fn start(g: &mut Graph, ids: Vec<String>, by: Actor, ev: &mut Vec<Event>) -> Result<()> {
+    task_nodes(g, &ids)?;
+    if let Some(off) = ids.iter().find(|id| g.node(id).map(|n| n.s == Status::Off).unwrap_or(false)) {
+        return Err(NothError::Invalid(format!("{off} is disabled; enable it first")));
+    }
+    for id in &ids {
+        let n = node_mut(g, id)?;
+        n.paused = false;
+        apply_status(n, Status::Run);
+    }
+    ev.push(Event::new(by, "start", None, serde_json::json!({ "ids": ids })));
+    Ok(())
+}
+
+/// Stop task nodes: `paused` (never ready), and `run` goes back to `todo`. Finished/off/err nodes are left alone.
+pub fn stop(g: &mut Graph, ids: Vec<String>, by: Actor, ev: &mut Vec<Event>) -> Result<()> {
+    task_nodes(g, &ids)?;
+    for id in &ids {
+        let n = node_mut(g, id)?;
+        if matches!(n.s, Status::Todo | Status::Run | Status::Ask) {
+            n.paused = true;
+            if n.s == Status::Run {
+                apply_status(n, Status::Todo);
+            }
+        }
+    }
+    ev.push(Event::new(by, "stop", None, serde_json::json!({ "ids": ids })));
+    Ok(())
+}
+
 pub fn pick(g: &mut Graph, id: &str, to: Vec<String>, by: Actor, ev: &mut Vec<Event>) -> Result<()> {
     let n = g.node(id).ok_or_else(|| NothError::NotFound(id.into()))?;
     if n.k != NodeKind::Branch {

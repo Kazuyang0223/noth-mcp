@@ -20,6 +20,8 @@ pub fn run() {
             commands::put,
             commands::set,
             commands::pick,
+            commands::start,
+            commands::stop,
             commands::answer,
             commands::commit,
             commands::history,

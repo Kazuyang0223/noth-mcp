@@ -107,3 +107,13 @@ pub async fn mcp_path() -> R<String> {
     let name = if cfg!(windows) { "noth-mcp.exe" } else { "noth-mcp" };
     Ok(exe.parent().unwrap().join(name).to_string_lossy().into_owned())
 }
+
+#[tauri::command]
+pub async fn start(s: State<'_, Store>, id: String, nodes: Vec<String>) -> R<()> {
+    s.mutate(&id, Actor::User, |g, ev| ops::start(g, nodes, Actor::User, ev)).map(|_| ()).map_err(e)
+}
+
+#[tauri::command]
+pub async fn stop(s: State<'_, Store>, id: String, nodes: Vec<String>) -> R<()> {
+    s.mutate(&id, Actor::User, |g, ev| ops::stop(g, nodes, Actor::User, ev)).map(|_| ()).map_err(e)
+}

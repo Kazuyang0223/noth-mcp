@@ -195,3 +195,71 @@ fn sys_events_logged() {
     settle(&prev, &mut g, &mut ev);
     assert!(ev.iter().any(|e| e.by == Actor::Sys && e.id.as_deref() == Some("n4")));
 }
+
+fn start(g: &mut Graph, ids: &[&str]) -> noth_core::Result<()> {
+    let prev = g.clone();
+    ops::start(g, ids.iter().map(|s| s.to_string()).collect(), Actor::Ai, &mut vec![])?;
+    settle(&prev, g, &mut vec![]);
+    Ok(())
+}
+fn stop(g: &mut Graph, ids: &[&str]) {
+    let prev = g.clone();
+    ops::stop(g, ids.iter().map(|s| s.to_string()).collect(), Actor::Ai, &mut vec![]).unwrap();
+    settle(&prev, g, &mut vec![]);
+}
+
+#[test]
+fn start_and_stop_commands() {
+    let mut g = plan();
+    set(&mut g, "n1", "done");
+    start(&mut g, &["n2", "n3"]).unwrap();
+    assert_eq!(s(&g, "n2"), Status::Run);
+    assert!(g.node("n2").unwrap().t0.is_some());
+    stop(&mut g, &["n2"]);
+    assert_eq!(s(&g, "n2"), Status::Todo);
+    assert!(g.node("n2").unwrap().paused);
+    assert!(!ready(&g).contains("n2"));
+    start(&mut g, &["n2"]).unwrap();
+    assert_eq!(s(&g, "n2"), Status::Run);
+    assert!(!g.node("n2").unwrap().paused);
+}
+
+#[test]
+fn start_rejects_off_and_gates() {
+    let mut g = plan();
+    set(&mut g, "n3", "off");
+    assert!(start(&mut g, &["n3"]).is_err());
+    assert!(start(&mut g, &["n4"]).is_err());
+    assert!(start(&mut g, &["n99"]).is_err());
+}
+
+#[test]
+fn stop_leaves_done_alone() {
+    let mut g = plan();
+    set(&mut g, "n1", "done");
+    stop(&mut g, &["n1"]);
+    assert_eq!(s(&g, "n1"), Status::Done);
+    assert!(!g.node("n1").unwrap().paused);
+}
+
+#[test]
+fn repick_makes_revived_branch_ask_again() {
+    // b1 -> A, B ; B -> b2 (branch) -> X, Y
+    let mut g = Graph::default();
+    put(&mut g, json!({"nodes":[{"ref":"b1","k":"branch","title":"1?"},{"ref":"a","title":"A","after":["b1"]},
+        {"ref":"b","title":"B","after":["b1"]},{"ref":"b2","k":"branch","title":"2?","after":["b"]},
+        {"ref":"x","title":"X","after":["b2"]},{"ref":"y","title":"Y","after":["b2"]}]}));
+    pick(&mut g, "n1", &["n3"]);
+    set(&mut g, "n3", "done");
+    pick(&mut g, "n4", &["n5"]);
+    assert_eq!(s(&g, "n4"), Status::Done);
+    pick(&mut g, "n1", &["n2"]); // B path pruned
+    assert_eq!(s(&g, "n4"), Status::Off);
+    pick(&mut g, "n1", &["n3"]); // B path revived
+    assert!(g.node("n4").unwrap().picked.is_empty(), "old choice forgotten");
+    assert_eq!(s(&g, "n4"), Status::Todo); // its input B was revived as todo
+    set(&mut g, "n3", "done");
+    assert_eq!(s(&g, "n4"), Status::Ask, "revived branch must need a decision again");
+    assert_eq!(s(&g, "n5"), Status::Todo);
+    assert_eq!(s(&g, "n6"), Status::Todo);
+}

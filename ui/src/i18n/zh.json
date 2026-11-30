@@ -54,6 +54,8 @@
   "node.disable": "禁用",
   "node.enable": "启用",
   "node.markRun": "标记为进行中",
+  "node.start": "开始",
+  "node.stop": "停止（暂停）",
   "node.markDone": "标记为完成",
   "node.markErr": "标记为错误",
   "node.noDelete": "节点无法删除，请改为禁用。",

@@ -159,7 +159,9 @@ export function Canvas() {
           if (readOnly) return;
           const gn = n.data.n;
           const items: MenuItem[] = gn.k === "task" ? [
-            { label: t("node.markRun"), onClick: () => setStatus(gn.id, "run") },
+            gn.s === "run"
+              ? { label: t("node.stop"), onClick: () => pid && run(api.stop(pid, [gn.id])) }
+              : { label: t("node.start"), onClick: () => pid && run(api.start(pid, [gn.id])) },
             { label: t("node.markDone"), onClick: () => setStatus(gn.id, "done") },
             { label: t("node.markErr"), onClick: () => setStatus(gn.id, "err") },
             "sep",
