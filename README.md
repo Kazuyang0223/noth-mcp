@@ -43,6 +43,14 @@ Claude Desktop (`claude_desktop_config.json`):
 { "mcpServers": { "noth": { "command": "C:\\Users\\<you>\\AppData\\Local\\NOTH\\noth-mcp.exe" } } }
 ```
 
+### Ready-made agent (Claude Code)
+
+[`agents/noth-tracker.md`](agents/noth-tracker.md) is a Claude Code subagent that keeps the graph in sync:
+it lays out plans, reports progress, applies change requests, and reads back your answers, in as few tool
+calls as possible (runs on Haiku). Copy it to `%USERPROFILE%\.claude\agents\`, register the server
+(`claude mcp add --scope user noth -- "<path to noth-mcp.exe>"`), then ask Claude to
+"use noth-tracker to plan this".
+
 ### MCP tools
 
 | Tool | Args | Does |
