@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "npm run dev:ui",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "npm run build:ui",
+    "beforeBuildCommand": "cargo build --release -p noth-mcp && node scripts/copy-sidecar.mjs && npm run build:ui",
     "frontendDist": "../ui/dist"
   },
   "app": {
@@ -26,6 +26,10 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "externalBin": ["binaries/noth-mcp"],
+    "publisher": "NOTH",
+    "shortDescription": "Watch your AI plan and work as a live node graph",
+    "windows": { "nsis": { "installMode": "currentUser", "languages": ["English", "Japanese", "SimpChinese"], "displayLanguageSelector": true } },
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico"]
   }
 }

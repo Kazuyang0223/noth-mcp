@@ -185,7 +185,8 @@ h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .input:focus, .textarea:focus { border-color: var(--accent); }
 .textarea { resize: vertical; min-height: 64px; font-family: var(--font); line-height: 1.5; }
 .btn {
-  border: 0; border-radius: 8px; padding: 5px 12px; background: var(--surface-2); cursor: pointer; border: 1px solid var(--line);
+  border-radius: 8px; padding: 5px 12px; background: var(--surface-2); cursor: pointer; border: 1px solid var(--line);
+  white-space: nowrap; flex: none;
 }
 .btn:hover { border-color: var(--line-2); }
 .btn.primary { background: var(--accent-fill); border-color: var(--accent-fill); color: #fff; }
