@@ -94,5 +94,19 @@
   "detail.outValue": "输出值",
   "detail.outValueHint": "输出值（空＝原样）",
   "detail.emitValue": "值",
-  "detail.emitHint": "每次收到 ON 时输出此值。"
+  "detail.emitHint": "每次收到 ON 时输出此值。",
+  "board.removeValue": "删除值",
+  "board.editHint": "双击编辑",
+  "board.outHint": "双击设置输出值",
+  "board.newValue": "值",
+  "board.value": "输入值",
+  "board.hint": "从●拖到●即可连接",
+  "kind.frame": "框",
+  "frame.delete": "删除框（保留节点）",
+  "frame.name": "名称",
+  "frame.note": "说明",
+  "frame.noteHint": "这一组的含义，例如 React + TypeScript",
+  "frame.members": "包含的节点",
+  "frame.empty": "暂无（把节点拖进框内）",
+  "palette.organize": "整理"
 }

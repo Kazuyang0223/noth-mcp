@@ -3,27 +3,43 @@ import {
   ReactFlow, Controls, MiniMap, SelectionMode, applyEdgeChanges, applyNodeChanges, useReactFlow,
   type Connection, type EdgeChange, type NodeChange, type OnSelectionChangeParams,
 } from "@xyflow/react";
-import { connect, copyItems, pasteItems, patchNode, removeItems, useDoc, type Clip } from "../model/doc";
+import { connect, copyItems, moveFrame, pasteItems, patchNode, refitFrames, removeItems, useDoc, type Clip } from "../model/doc";
 import { canConnect } from "../model/rules";
 import type { Workflow } from "../model/types";
 import { useStore, useT } from "../store";
 import { Menu } from "../ui/Menu";
 import { EdgeView, type FlowEdge } from "./EdgeView";
+import { FrameView, type FrameNode } from "./FrameView";
 import { NodeCard, type CardNode } from "./NodeCard";
+import { estimateSize, setMeasured } from "./size";
 import { Palette } from "./Palette";
 
-const nodeTypes = { noth: NodeCard };
+const nodeTypes = { noth: NodeCard, frame: FrameView };
+type AnyNode = CardNode | FrameNode;
 const edgeTypes = { noth: EdgeView };
 
-function toNodes(wf: Workflow, prev: CardNode[], touched: Set<string>): CardNode[] {
+function toNodes(wf: Workflow, prev: AnyNode[], touched: Set<string>): AnyNode[] {
   const sel = new Set(prev.filter((n) => n.selected).map((n) => n.id));
-  return wf.nodes.map((n) => ({
+  // Frames first and below everything; only their title bar drags them.
+  const frames: FrameNode[] = (wf.frames ?? []).map((f) => ({
+    id: f.id,
+    type: "frame",
+    position: { x: f.pos[0], y: f.pos[1] },
+    width: f.size[0],
+    height: f.size[1],
+    style: { width: f.size[0], height: f.size[1] },
+    zIndex: -1,
+    dragHandle: ".frame-title",
+    selected: sel.has(f.id),
+    data: { f },
+  }));
+  return [...frames, ...wf.nodes.map((n): CardNode => ({
     id: n.id,
     type: "noth",
     position: { x: n.pos?.[0] ?? 0, y: n.pos?.[1] ?? 0 },
     selected: sel.has(n.id),
     data: { n, touched: touched.has(n.id) },
-  }));
+  }))];
 }
 
 function toEdges(wf: Workflow, prev: FlowEdge[]): FlowEdge[] {
@@ -59,7 +75,7 @@ export function Canvas() {
   const openMenu = useStore((s) => s.openMenu);
   const setSel = useStore((s) => s.setSel);
   const toast = useStore((s) => s.toast);
-  const [nodes, setNodes] = useState<CardNode[]>([]);
+  const [nodes, setNodes] = useState<AnyNode[]>([]);
   const [edges, setEdges] = useState<FlowEdge[]>([]);
   const [touched, setTouched] = useState<Set<string>>(new Set());
   const { fitView, screenToFlowPosition } = useReactFlow();
@@ -122,8 +138,25 @@ export function Canvas() {
     return () => window.removeEventListener("keydown", key);
   }, [edit, screenToFlowPosition]);
 
-  const onNodesChange = useCallback((ch: NodeChange<CardNode>[]) => {
-    setNodes((ns) => applyNodeChanges(ch.filter((c) => c.type !== "remove"), ns));
+  const onNodesChange = useCallback((ch: NodeChange<AnyNode>[]) => {
+    setNodes((ns) => {
+      const extra: NodeChange<AnyNode>[] = [];
+      for (const c of ch) {
+        if (c.type === "dimensions" && c.dimensions && !c.id.startsWith("f")) setMeasured(c.id, [c.dimensions.width, c.dimensions.height]);
+        // Dragging a frame carries its member nodes along.
+        if (c.type !== "position" || !c.position) continue;
+        const f = ns.find((n) => n.id === c.id && n.type === "frame") as FrameNode | undefined;
+        if (!f) continue;
+        const dx = c.position.x - f.position.x, dy = c.position.y - f.position.y;
+        for (const m of f.data.f.nodes) {
+          const mn = ns.find((n) => n.id === m);
+          if (mn && !ch.some((x) => x.type === "position" && x.id === m)) {
+            extra.push({ type: "position", id: m, position: { x: mn.position.x + dx, y: mn.position.y + dy }, dragging: c.dragging });
+          }
+        }
+      }
+      return applyNodeChanges([...ch.filter((c) => c.type !== "remove"), ...extra], ns);
+    });
   }, []);
   const onEdgesChange = useCallback((ch: EdgeChange<FlowEdge>[]) => {
     setEdges((es) => applyEdgeChanges(ch.filter((c) => c.type === "select"), es));
@@ -162,16 +195,27 @@ export function Canvas() {
         onConnect={onConnect}
         isValidConnection={isValid}
         onPaneClick={() => openMenu(null)}
-        onNodeDragStop={(_, __, dragged) => {
-          const moved = dragged.filter((n) => {
-            const w = wf.nodes.find((x) => x.id === n.id);
-            return w && (Math.round(n.position.x) !== (w.pos?.[0] ?? 0) || Math.round(n.position.y) !== (w.pos?.[1] ?? 0));
-          });
-          if (moved.length) edit((w) => moved.reduce((acc, n) => patchNode(acc, n.id, { pos: [Math.round(n.position.x), Math.round(n.position.y)] }), w));
-        }}
+        onNodeDragStop={(_, __, dragged) => edit((w) => {
+          let out = w;
+          const carried = new Set<string>();
+          for (const n of dragged) {
+            const f = out.frames?.find((x) => x.id === n.id);
+            if (!f) continue;
+            const d: [number, number] = [Math.round(n.position.x) - f.pos[0], Math.round(n.position.y) - f.pos[1]];
+            if (d[0] || d[1]) out = moveFrame(out, f.id, d);
+            f.nodes.forEach((m) => carried.add(m));
+          }
+          for (const n of dragged) {
+            const node = out.nodes.find((x) => x.id === n.id);
+            if (!node || carried.has(n.id)) continue;
+            const p: [number, number] = [Math.round(n.position.x), Math.round(n.position.y)];
+            if (p[0] !== (node.pos?.[0] ?? 0) || p[1] !== (node.pos?.[1] ?? 0)) out = patchNode(out, n.id, { pos: p });
+          }
+          return refitFrames(out, estimateSize);
+        })}
         onNodeContextMenu={(e, n) => {
           e.preventDefault();
-          openMenu({ x: e.clientX, y: e.clientY, items: [{ label: t("node.delete"), onClick: () => edit((w) => removeItems(w, [n.id])) }] });
+          openMenu({ x: e.clientX, y: e.clientY, items: [{ label: t(n.type === "frame" ? "frame.delete" : "node.delete"), onClick: () => edit((w) => removeItems(w, [n.id])) }] });
         }}
         deleteKeyCode={null}
         selectionOnDrag

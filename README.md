@@ -2,7 +2,7 @@
 
 Build AI workflows as node graphs, and save them as JSON an AI can follow.
 
-NOTH (v0.2.1) is a ComfyUI-style desktop editor (Tauri v2). You, or an AI through the bundled MCP server, connect nodes
+NOTH (v0.2.2) is a ComfyUI-style desktop editor (Tauri v2). You, or an AI through the bundled MCP server, connect nodes
 with signal edges. The saved `.json` file is an instruction sheet: it starts with a `howToFollow` text, so an AI
 that reads only the file knows how to work through it. The **Run** button simulates the flow, with signals moving
 along the edges, so you can see how the workflow behaves. It does not start any AI work.
@@ -18,10 +18,11 @@ Full guide: [manual.md](manual.md) (English / 日本語).
 |---|---|---|
 | Flow | **Run** ▶ | Click to send a signal (a value, or ON) from its output. This is where a simulation starts. |
 | | **Task** ▭ | A piece of AI work (`do`). It starts when a signal arrives, and sends to its outputs when done: **ALL** sends to every output, **Match** sends only to outputs whose `when` matches the input. The `enable` input turns it ON or OFF. The `done` output sends ON when it finishes. |
-| | **Decision** ◇ | A router. Each rule is `input values → output, value sent`, with no limit on rules; the node shows each route as an arrow. Values that match nothing go to `else` (listed first). |
+| | **Decision** ◇ | A router. Inside the node, input values sit on the left and outputs on the right; drag a wire from a value to an output to route it (click a wire to remove it). Each output can have a value it sends. Values that match nothing go to `else` (top). |
 | | **Stop** ■ | Ends and resets the simulation. |
 | Logic | **AND / OR** | With only signal inputs, AND waits until every input has arrived and OR passes each one on. With any ON/OFF input they are logic gates. |
 | | **NOT, XOR, NOR, NAND, XNOR** | Logic gates. They take ON/OFF and signal inputs: an arriving value counts as ON (OFF / false / 0 / empty count as OFF). |
+| Organize | **Frame** ⬚ | A named, resizable area such as "Frontend" or "Backend", with an optional note (e.g. "React + TypeScript"). Nodes that fit inside it belong to it; the AI sees this in the file and in `get {as:"steps"}`. Drag the title to move a frame together with its nodes. |
 | Signal | **Gate** ⧖ | Holds the latest value (or ON/OFF) it receives and passes it on only when its `open` input gets ON. |
 | | **To ON** ⌁ | Turns any value into a single ON pulse. |
 | | **To value** ◉ | Sends its value each time an ON arrives. |
@@ -35,7 +36,7 @@ copies nodes and pastes them at the mouse, and Ctrl+Z undoes.
 
 ## Install
 
-Download and run [`installer/NOTH_0.2.1_x64-setup.exe`](installer/NOTH_0.2.1_x64-setup.exe) (Windows x64, per-user, no admin).
+Download and run [`installer/NOTH_0.2.2_x64-setup.exe`](installer/NOTH_0.2.2_x64-setup.exe) (Windows x64, per-user, no admin).
 It installs `NOTH.exe` and `noth-mcp.exe` side by side in `%LOCALAPPDATA%\NOTH\`.
 
 Workflows are ordinary `.json` files wherever you save them. Use **File → New / Open / Save / Save As**; the
@@ -71,8 +72,8 @@ and reads them back as steps (runs on Haiku). Copy it to `%USERPROFILE%\.claude\
 |---|---|---|
 | `file` | `op: cur\|open\|new\|recent`, `path?`, `name?` | which file is targeted; open / create one; recent files |
 | `get` | `id?`, `as?: "steps"` | the workflow (without display fields), one node with its edges, or a numbered step list plus `how` |
-| `put` | `nodes[]`, `edges[]` | add or update. New nodes use `ref` (and optionally `after:[ref\|id]`, which adds signal edges). Edges are `{from:[node\|ref, port], to:[node\|ref, port], color?}` |
-| `del` | `ids` | delete nodes, edges or ports (`"n3.o2"`). Attached edges are deleted too |
+| `put` | `nodes[]`, `edges[]`, `frames[]` | add or update. New nodes use `ref` (and optionally `after:[ref\|id]`, which adds signal edges). Edges are `{from:[node\|ref, port], to:[node\|ref, port], color?}`. Frames are `{ref, name, note?, nodes:[ref|id]}`, sized around their nodes |
+| `del` | `ids` | delete nodes, edges, frames or ports (`"n3.o2"`). Attached edges are deleted too |
 
 Example:
 
@@ -109,7 +110,7 @@ NOTHは、AIが従う「指示書（ワークフロー）」をノードでつ�
 実行ボタンを押すと、信号の流れをシミュレーションで確認できます。AIの作業が始まるわけではありません。
 MCPサーバーは、インストールした各ユーザーのPC上だけで動きます。
 
-1. [`installer/NOTH_0.2.1_x64-setup.exe`](installer/NOTH_0.2.1_x64-setup.exe) を実行してインストールします。
+1. [`installer/NOTH_0.2.2_x64-setup.exe`](installer/NOTH_0.2.2_x64-setup.exe) を実行してインストールします。
 2. 「ファイル → AIと接続（MCP）」からパスをコピーし、AIクライアントに登録します。
 3. UIは英語・日本語・中国語に対応しています（設定 → 言語）。
 

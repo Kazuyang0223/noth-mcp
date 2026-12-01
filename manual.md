@@ -18,7 +18,7 @@ edges and nodes lighting up, so you can check the logic before an AI uses it. It
 
 ## 1. Install
 
-Run `installer/NOTH_0.2.1_x64-setup.exe` (Windows x64). It installs for the current user, without admin rights,
+Run `installer/NOTH_0.2.2_x64-setup.exe` (Windows x64). It installs for the current user, without admin rights,
 into `%LOCALAPPDATA%\NOTH\`:
 
 - `NOTH.exe`: the editor
@@ -67,13 +67,14 @@ The ready-made Claude Code agent `agents/noth-workflow.md` builds and edits work
 | | Outputs: **Match** | Each output has a **when** list (for example `ok, yes`). Only outputs whose list matches the received value fire. An output's **send** value replaces the value that is passed on |
 | | `enable` | ON enables the task and OFF disables it (shown grey; signals that arrive are dropped). When unconnected, the task is always enabled |
 | | `done` | Sends one ON when the task finishes |
-| **Decision** ◇ | in; `else` + outputs | A router. Each rule is *when the input is one of [input values] → send to output X (optionally a different value sent)*. There is no limit on rules. Every matching rule fires. With no match, the value goes to `else`. The node draws each route as an arrow: input values → value sent, with `else` on top |
+| **Decision** ◇ | in; `else` + outputs | A router with a wiring board inside. Left: the input values it recognises (**＋ value** adds one; double-click to rename; right-click to remove). Right: its outputs, `else` on top (double-click to set the value an output sends). Drag from a value's ● to an output's ● (or the other way) to connect them; click a wire to remove it. Every connected output fires; with no match the value goes to `else` |
 | **AND / OR** | 2+ inputs (add more), 1 output | With only Signal inputs, AND fires once every input has arrived and OR passes each arrival on. As soon as any input is ON/OFF, they are logic gates (signal and ON/OFF inputs may be mixed) |
 | **NOT / XOR / NOR / NAND / XNOR** | Signal or ON/OFF in, ON/OFF out | Logic gates. An arriving value counts as a momentary ON; OFF / false / 0 / empty count as OFF |
 | **Gate** ⧖ | in (any), `open` (ON/OFF); out | Holds the latest value it receives (shown orange) and passes it on when `open` gets ON |
 | **To value** ◉ | ON/OFF in, Signal out | Sends its value each time an ON arrives (the reverse of To ON) |
 | **To ON** ⌁ | Signal in, ON/OFF out | Turns any value into a single ON pulse |
 | **Memory** ◫ | ON/OFF in and out | Each ON flips it between ON and OFF, and it holds the result. Use it to remember a state |
+| **Frame** ⬚ | — | A named area (e.g. Frontend / Backend) with a note for the AI. Nodes that fit completely inside belong to it. Drag its title to move it with its nodes; drag a corner when selected to resize. Deleting a frame keeps its nodes |
 | **Stop** ■ | in (any) | Ends and resets the simulation. Click ■ to stop by hand |
 
 ## 5. Signals and edges
@@ -165,7 +166,7 @@ AIはファイルを直接読むか、同梱のMCPサーバー経由で読み、
 
 ## 1. インストール
 
-`installer/NOTH_0.2.1_x64-setup.exe` を実行します。管理者権限は要りません。`%LOCALAPPDATA%\NOTH\` に次の2つが入ります。
+`installer/NOTH_0.2.2_x64-setup.exe` を実行します。管理者権限は要りません。`%LOCALAPPDATA%\NOTH\` に次の2つが入ります。
 
 - `NOTH.exe`：エディタ本体
 - `noth-mcp.exe`：AIクライアントが起動するMCPサーバー
@@ -211,13 +212,14 @@ Claude Code用のエージェント `agents/noth-workflow.md` を使うと、ワ
 | 　出力 **条件一致** | 各出力の**条件**（例：`ok, yes`）が、受けた値に合う出力だけへ送ります。**送る値**を設定すると、その値を送ります |
 | 　`有効化` | ONで有効、OFFで無効になります（灰色になり、届いた信号は捨てます）。未接続なら常に有効です |
 | 　`完了` | 終了時にONを1回送ります |
-| **ディシジョン** ◇ | ルーター。「入力の値が [値…] のどれか → 出力Xへ（出力する値の指定も可）」というルールを無制限に設定できます。ノード内に「入力の値 → 出力する値」が矢印で表示され、「それ以外」が一番上に来ます |
+| **ディシジョン** ◇ | ルーター。ノードの中に配線盤があります。左が「入力の値」（**＋ 入力値**で追加、ダブルクリックで名前変更、右クリックで削除）、右が出力（「それ以外」が一番上。ダブルクリックで出力する値を設定）。値の●から出力の●へドラッグすると接続、線をクリックすると削除します |
 | **AND / OR** | 入力がすべて信号なら、ANDは全入力がそろうと1回発火し、ORは届いた信号をそのまま通します。ON/OFFの入力が1つでもあれば論理ゲートになります（信号とON/OFFは混在可） |
 | **NOT / XOR / NOR / NAND / XNOR** | 論理ゲート。信号もON/OFFも入力できます。値が届いたらON（OFF / false / 0 / 空 はOFF） |
 | **ゲート** ⧖ | 届いた最新の値をためておき（オレンジ表示）、「開く」入力にONが来たときに出力します |
 | **入力化** ◉ | ONが届くたびに、設定した値を出力します（ON化の逆） |
 | **ON化** ⌁ | どんな値もONパルス1回に変換します |
 | **メモリ** ◫ | ONを受けるたびにON/OFFを切り替え、その状態を保持します |
+| **枠** ⬚ | 名前の付いた範囲（例：フロントエンド／バックエンド）。AI向けの説明も書けます。枠の中にすっぽり入ったノードがその枠に属します。見出しをドラッグすると中のノードごと移動、選択して角をドラッグで大きさ変更。枠を消してもノードは残ります |
 | **停止** ■ | シミュレーションを終了し、初期化します（■を押しても止まります） |
 
 ## 5. 信号とエッジ

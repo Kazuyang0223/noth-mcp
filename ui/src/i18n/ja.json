@@ -94,5 +94,19 @@
   "detail.outValue": "出力する値",
   "detail.outValueHint": "出力する値（空＝受けた値）",
   "detail.emitValue": "出す値",
-  "detail.emitHint": "ONが届くたびにこの値を出力します。"
+  "detail.emitHint": "ONが届くたびにこの値を出力します。",
+  "board.removeValue": "値を削除",
+  "board.editHint": "ダブルクリックで編集",
+  "board.outHint": "ダブルクリックで出力する値を設定",
+  "board.newValue": "値",
+  "board.value": "入力値",
+  "board.hint": "●から●へドラッグで接続",
+  "kind.frame": "枠",
+  "frame.delete": "枠を削除（ノードは残る）",
+  "frame.name": "名前",
+  "frame.note": "説明",
+  "frame.noteHint": "このまとまりの意味。例：React + TypeScript",
+  "frame.members": "含まれるノード",
+  "frame.empty": "まだありません（ノードを枠の中へドラッグ）",
+  "palette.organize": "整理"
 }

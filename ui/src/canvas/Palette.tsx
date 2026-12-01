@@ -1,14 +1,17 @@
 import { useEffect, useState } from "react";
 import { useReactFlow } from "@xyflow/react";
-import { addNode, useDoc } from "../model/doc";
+import { addFrame, addNode, refitFrames, useDoc } from "../model/doc";
+import { estimateSize } from "./size";
 import type { Kind } from "../model/types";
 import { useT } from "../store";
 import { GLYPH } from "./NodeCard";
 
-const GROUPS: { key: string; kinds: Kind[] }[] = [
+type Item = Kind | "frame";
+const GROUPS: { key: string; kinds: Item[] }[] = [
   { key: "flow", kinds: ["run", "task", "decision", "stop"] },
   { key: "logic", kinds: ["and", "or", "not", "xor", "nor", "nand", "xnor"] },
   { key: "signal", kinds: ["gate", "pulse", "emit", "memory"] },
+  { key: "organize", kinds: ["frame"] },
 ];
 
 /**
@@ -19,7 +22,7 @@ export function Palette() {
   const t = useT();
   const { screenToFlowPosition } = useReactFlow();
   const edit = useDoc((s) => s.edit);
-  const [drag, setDrag] = useState<{ k: Kind; x: number; y: number } | null>(null);
+  const [drag, setDrag] = useState<{ k: Item; x: number; y: number } | null>(null);
 
   useEffect(() => {
     if (!drag) return;
@@ -30,7 +33,8 @@ export function Palette() {
       const el = document.elementFromPoint(e.clientX, e.clientY);
       if (!el?.closest(".react-flow") || el.closest(".palette")) return;
       const p = screenToFlowPosition({ x: e.clientX, y: e.clientY });
-      edit((w) => addNode(w, k, [p.x - 60, p.y - 20]));
+      if (k === "frame") edit((w) => refitFrames(addFrame(w, [p.x - 40, p.y - 20]), estimateSize));
+      else edit((w) => addNode(w, k, [p.x - 60, p.y - 20]));
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up, { once: true });
