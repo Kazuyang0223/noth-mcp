@@ -27,7 +27,7 @@ fn put_refs_and_after_create_sig_edges() {
     let e = &w.edges[1];
     assert_eq!((e.from.0.as_str(), e.from.1.as_str(), e.to.0.as_str(), e.to.1.as_str()), ("n2", "o1", "n3", "i1"));
     assert_eq!(e.ty, PType::Sig);
-    assert!(w.node("n3").unwrap().pos[1] > w.node("n2").unwrap().pos[1], "new node placed below its source");
+    assert!(w.node("n3").unwrap().pos[0] > w.node("n2").unwrap().pos[0], "new node placed right of its source");
 }
 
 #[test]

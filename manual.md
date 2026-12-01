@@ -1,269 +1,249 @@
-# NOTH Manual
+# NOTH Manual (v0.2)
 
-NOTH shows what your AI is planning and doing as a live node graph. The AI does the work; NOTH shows it.
-Everything runs locally on your PC: the AI talks to the bundled MCP server (`noth-mcp.exe`), which writes
-plain JSON files that the NOTH app watches. Nothing is sent to any server.
+NOTH is a node editor for **AI workflows**. You lay out what an AI should do as nodes connected by signal edges,
+and save the result as a JSON file. That file is the instruction sheet: an AI reads it (directly, or through the
+bundled MCP server) and follows the flow. The **Run** button simulates the flow, with signals moving along the
+edges and nodes lighting up, so you can check the logic before an AI uses it. It does not start any AI work.
 
-*(日本語版は下にあります / Japanese below)*
-
----
+- [1. Install](#1-install)
+- [2. Connect your AI](#2-connect-your-ai)
+- [3. Editing](#3-editing)
+- [4. Nodes](#4-nodes)
+- [5. Signals and edges](#5-signals-and-edges)
+- [6. Simulation](#6-simulation)
+- [7. Files](#7-files)
+- [8. MCP tool reference](#8-mcp-tool-reference)
+- [9. The saved JSON](#9-the-saved-json)
+- [10. Troubleshooting](#10-troubleshooting)
 
 ## 1. Install
 
-1. Download `installer/NOTH_0.1.0_x64-setup.exe` from this repository.
-2. Run it. It installs for the current user (no admin rights) into `%LOCALAPPDATA%\NOTH\`, with
-   `NOTH.exe` and `noth-mcp.exe` side by side.
-3. Start **NOTH** from the Start menu.
+Run `installer/NOTH_0.2.0_x64-setup.exe` (Windows x64). It installs for the current user, without admin rights,
+into `%LOCALAPPDATA%\NOTH\`:
 
-Windows SmartScreen may warn because the installer isn't code-signed. Choose **More info → Run anyway**
-if you trust the source.
+- `NOTH.exe`: the editor
+- `noth-mcp.exe`: the MCP server your AI client starts
 
-Your data lives in `%APPDATA%\NOTH\projects\<project>\`:
-
-| File | What it is |
-|---|---|
-| `graph.json` | Current graph (rebuilt from the log if it is ever damaged) |
-| `log.jsonl` | Every change, one JSON line each. This is the source of truth and the history. |
-| `meta.json` | Project name |
+Both work on your PC only.
 
 ## 2. Connect your AI
 
-Open **⋯ → Connect an AI (MCP)** in NOTH. It shows the exact path of `noth-mcp.exe` and ready-to-copy setup.
+Open **File → Connect an AI (MCP)** and copy the path or command shown there.
 
-**Claude Code** (run in a terminal):
+- **Claude Code:** `claude mcp add --scope user noth -- "<path to noth-mcp.exe>"`
+- **Claude Desktop:** add `{ "mcpServers": { "noth": { "command": "<path>" } } }` to `claude_desktop_config.json`.
 
-```powershell
-claude mcp add noth -- "C:\Users\<you>\AppData\Local\NOTH\noth-mcp.exe"
-```
+By default the AI works on **the file open in NOTH**. Changes the AI makes appear immediately and flash purple.
+If you have unsaved edits, NOTH merges both sets of changes. When you and the AI changed the same field of the
+same node, the AI's value wins. A node the AI deletes disappears. The AI's changes are already saved in the file,
+so only your own edits remain "unsaved".
 
-**Claude Desktop**: add this to `claude_desktop_config.json` and restart Claude Desktop:
+The ready-made Claude Code agent `agents/noth-workflow.md` builds and edits workflows for you. Copy it to
+`%USERPROFILE%\.claude\agents\`.
 
-```json
-{ "mcpServers": { "noth": { "command": "C:\\Users\\<you>\\AppData\\Local\\NOTH\\noth-mcp.exe" } } }
-```
+## 3. Editing
 
-Any other MCP client that can launch a local stdio server works the same way.
-
-Then ask your AI something like *"Plan this task in NOTH and keep it updated as you work."*
-
-## 3. Reading the screen
-
-```
- NOTH  [project ▾]  (2 drift)               Follow AI (●)  ⟲ History  ⋯  ⚙
-┌──────┐
-│ Task │          [ Plan ]            ← yellow-green: done
-│Branch│        ┌───┴───┐
-│ AND  │   [Implement] [Verify]       ← glowing purple: AI is working on it
-│ OR   │        └───┬───┘
-└──────┘          (AND)
-                [Release] •next       ← "next": all inputs done, ready to start
-```
-
-| Color | Status | Meaning |
-|---|---|---|
-| White | `todo` | Not started |
-| Glowing purple | `run` | In progress |
-| Yellow-green | `done` | Finished |
-| Red | `err` | Error (the message is shown on the node) |
-| Orange | `ask` | Needs your decision or answer |
-| Grey | `off` | Disabled |
-
-Badges on a node:
-
-| Badge | Meaning |
+| Do | How |
 |---|---|
-| next | Ready: every live input is done |
-| paused | Stopped by a stop command or stop edge; won't become ready until started again |
-| Off-plan | Started or finished before its inputs were done |
-| Added | Added after the last commit (not part of the agreed plan) |
-| Rework | Went back from done/error to working/to do |
-| Revived | Was disabled, then turned back on |
+| Add a node | Drag it from the palette on the left |
+| Connect | Drag from an output port (right) to an input port (left). Ports that cannot connect refuse the edge |
+| Select | Click. Use Shift-drag for a box selection, Ctrl-click to add to the selection |
+| Delete | **Delete** / **Backspace**, or right-click → Delete. A node's edges are deleted with it |
+| Add a port | **＋ in** / **out ＋** at the bottom of a node (where the node kind allows it) |
+| Remove a port | Right-click the port → Remove port, or use ✕ in the panel |
+| Bend an edge | **Right-drag** the edge to add a bend point, right-drag a bend point to move it, double-click it to remove it |
+| Edge color | Right-click the edge, or select it and pick a color in the panel |
+| Undo / Redo | Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z) |
+| Edit details | Select one node: the panel opens. Drag its header to move it; double-click the header to reset its position |
 
-The **drift** count in the title bar is the number of open drift badges. A **commit** accepts the current
-graph as the new plan and clears every drift badge except *Off-plan*.
+## 4. Nodes
 
-### Node kinds
-
-- **Task**: a unit of work.
-- **Branch**: a decision with any number of outputs. When its inputs are done it turns orange (user decides)
-  or purple (AI decides). Choosing an output disables every path that only the other outputs lead to.
-  Choosing again revives the old path; branches on the revived path forget their old choice and need a
-  decision again.
-- **AND**: becomes done when all its live (non-disabled) inputs are done.
-- **OR**: becomes done when any live input is done.
-
-### Edges
-
-| Kind | Look | Effect |
+| Node | Ports | Behaviour |
 |---|---|---|
-| flow | solid | normal order (top → bottom). Flow edges cannot form a loop. |
-| start | dashed purple | when the source finishes, the target starts |
-| stop | dashed red | when the source finishes, the target is paused |
+| **Run** ▶ | out (Signal or ON/OFF) | Click ▶ to send its value (or ON). Every flow starts here |
+| **Task** ▭ | in (any number), `enable`; out (any number), `done` | A piece of AI work, written in **Do**. It starts when a signal arrives, and sends to its outputs when finished. With several inputs, any one of them starts it; put an AND in front to wait for all of them |
+| | Outputs: **ALL** | Sends to every output |
+| | Outputs: **Match** | Each output has a **when** list (for example `ok, yes`). Only outputs whose list matches the received value fire. An output's **send** value replaces the value that is passed on |
+| | `enable` | ON enables the task and OFF disables it (shown grey; signals that arrive are dropped). When unconnected, the task is always enabled |
+| | `done` | Sends one ON when the task finishes |
+| **Decision** ◇ | in; outputs + `else` | A router. Each rule is *when the input is one of [values] → send to output X (optionally sending a different value)*. There is no limit on rules. Every matching rule fires. With no match, the value goes to `else` |
+| **AND / OR** | 2+ inputs (add more), 1 output | Work with Signal edges *or* ON/OFF edges. The first edge decides which, and the two can never mix. With Signal edges, AND fires once every input has arrived, and OR passes each arrival on. With ON/OFF edges they work as logic gates |
+| **NOT / XOR / NOR / NAND / XNOR** | ON/OFF only | Logic gates |
+| **To ON** ⌁ | Signal in, ON/OFF out | Turns any value into a single ON pulse |
+| **Memory** ◫ | ON/OFF in and out | Each ON flips it between ON and OFF, and it holds the result. Use it to remember a state |
+| **Stop** ■ | in (any) | Ends and resets the simulation. Click ■ to stop by hand |
 
-Right-click an edge to change its kind, give it a label (shown on branch choice buttons), or disable it.
+## 5. Signals and edges
 
-## 4. Working in the app
+- A value can be text, a number, or ON/OFF. Matching ignores case and surrounding spaces. `ON` = `true` and
+  `OFF` = `false`, and `1` matches `1.0`.
+- **Signal edges** (purple, solid) carry any value. **ON/OFF edges** (cyan, dashed) carry ON/OFF only. Port dots
+  show their type in the same colors; grey dots accept either.
+- An **ON is a one-time pulse**: it is ON only at the moment it arrives. Two pulses pass an AND only if they arrive
+  together. A Memory output stays ON or OFF until it changes, so "let this pulse through only while the Memory is
+  ON" is simply `Memory → AND ← pulse`.
+- Loops are allowed: a signal may go back to an earlier node.
 
-- **Add a node**: drag Task / Branch / AND / OR from the left palette onto the canvas.
-- **Connect**: drag from a node's bottom handle to another node's top handle.
-- **Edit**: click a node. The detail panel edits title, memo, status, result, tags and files. Drag its header
-  to move it anywhere; double-click the header to put it back at the bottom center.
-  Text saves when you leave the field or press Enter (single-line fields). Escape cancels the edit. If the AI
-  changes the same node while you are typing, your text is kept.
-- **Right-click a node**: Start / Stop, Mark done, Mark error, Disable / Enable.
-- **Answer the AI**: orange nodes show the question. Type the answer in the panel and press Send.
-- **Choose a path**: on an orange branch, click one of its choice buttons.
-- **Attach files**: drop files from Explorer onto a node. Only the file paths are stored. Clicking a file shows it
-  in Explorer.
-- **Nodes can't be deleted.** Disable them instead. Everything stays in the history.
-- **Follow AI** (title bar switch): jumps to the node the AI just started, and to the project the AI is writing to.
+## 6. Simulation
 
-### History
+- Click ▶ on any Run node. Signals move along the edges as glowing dots in the edge's color.
+- Node colors: **white** idle, **glowing purple** working, **yellow-green** done, **grey** disabled. ON/OFF nodes
+  glow cyan while ON.
+- Where the real result is unknown, the branch is chosen at random. For example, a Match task that received no
+  value picks a random output and sends one of its `when` values.
+- **■ Stop** (title bar, or a Stop node) resets everything. Use the **speed** buttons (0.5× to 4×) to change the
+  pace. **Repeat** re-runs automatically when everything has gone quiet.
+- If a loop multiplies signals (more than 500 per simulated second), the simulation pauses and tells you. Press
+  Stop to reset.
+- The simulation never changes the file.
 
-**⟲ History** lists commits and every change. Click a commit (or any change) to view the graph as it was at that
-moment, read-only. Nodes added since then are outlined in purple and changed nodes in dashed white. Click
-**Back to live** to return. You can commit from here too.
+## 7. Files
 
-### Import / Export
+- Workflows are plain `.json` files saved wherever you like. Anything that is not valid NOTH JSON is rejected
+  with an error, and the open workflow stays unchanged.
+- **File → New / Open… / Save (Ctrl+S) / Save As… (Ctrl+Shift+S)**. The dropdown next to it lists the **5 most
+  recent** files.
+- `●` next to the name means there are unsaved changes. Closing the window or switching files with unsaved changes
+  asks **Yes / No / Cancel**.
+- Only the workflow is saved. There is no history. A new, unsaved workflow is kept in
+  `%APPDATA%\NOTH\untitled\` until you save it or discard it.
 
-**⋯ → Export JSON** saves a whole project (graph + full history) as one JSON file. **⋯ → Import JSON** loads
-such a file as a **new** project. Files that aren't valid NOTH JSON are rejected with an error.
-
-### Settings (⚙)
-
-Follow AI, Animations (pulse of the working node), Language (English / 日本語 / 中文), Connect an AI.
-
-## 5. MCP tool reference
-
-All input and output is compact JSON. Errors come back as `{"err":"…"}`. Node ids look like `n1`, edge ids like `e1`.
+## 8. MCP tool reference
 
 | Tool | Arguments | Result |
 |---|---|---|
-| `proj` | `op: "ls" \| "new" \| "use"`, `name` | `ls`: `[{id,name}]`; `new`/`use`: `{id}` |
-| `get` | none | `{seq, nodes, edges, ready, drift}` |
-| `get` | `id` | one node |
-| `get` | `since` (seq) | `{seq, ev:[…]}`: changes after that point, including the user's edits and answers |
-| `put` | `nodes[]`, `edges[]` | `{map, seq}`: creates or updates. New nodes use `ref` and link with `after:[ref\|id]` |
-| `set` | `id, s, result, err, pct, title, body, tags, files, …` | `{seq}` |
-| `set` | `items: [{id, s, …}, …]` | `{seq}`: several updates at once |
-| `start` | `id: "n3"` or `["n3","n4"]` | `{seq}`: task → running, clears paused |
-| `stop` | `id: "n3"` or `["n3","n4"]` | `{seq}`: task → paused (running goes back to to-do) |
-| `pick` | `id` (branch), `to: id \| [ids]` | `{seq}` |
-| `ask` | `id, q, wait?` | turns the node orange with a question; with `wait` (seconds, max 300) it waits for the answer: `{a}` |
-| `commit` | `m` | `{c, seq}`: checkpoint; clears drift badges |
+| `file` | `op:"cur"` | `{path, name}` of the target file (the file open in NOTH, unless the AI picked another) |
+| | `op:"open", path` | Targets an existing workflow file (and makes it current) |
+| | `op:"new", path?, name?` | Creates a workflow (untitled if `path` is omitted) |
+| | `op:"recent"` | The 5 most recent files |
+| `get` | — | The workflow, without `howToFollow`, `pos`, `color` or `via` |
+| | `id` | `{node, edges}` for one node |
+| | `as:"steps"` | `{steps, how}`: a numbered top-down reading of the flow, plus the how-to-follow text |
+| `put` | `nodes[]`, `edges[]` | Add or update (all or nothing). A new node: `{ref, kind?, title, do, mode, in, out, rules, value, pos, after:[ref\|id]}`, where kind defaults to `task`, and `after` adds a signal edge from that node's first output. Update: `{id, …fields}`. A new edge: `{from:[node\|ref, port], to:[node\|ref, port], color?}`. Update an edge: `{id, color?, via?}`. Returns `{ids:{ref:id}}` |
+| `del` | `ids` (string or array) | Deletes nodes, edges or ports (`"n3.o2"`), plus the edges attached to them. Returns `{removed}` |
 
-Node fields for `put`: `k: task|branch|and|or`, `title`, `body`, `s: todo|run|done|err|ask|off`,
-`mode: user|ai` (branches), `result`, `err`, `pct` (0–100), `tags`, `files`.
-Edge fields: `from`, `to`, `k: flow|start|stop`, `on`, `label`. Nothing can be deleted.
+Errors come back as `{"err":"…"}`. Misspelled fields are rejected too, so typos don't go unnoticed.
 
-Typical AI session:
+## 9. The saved JSON
 
 ```json
-{"tool":"put","args":{"nodes":[
-  {"ref":"p","title":"Plan"},
-  {"ref":"i","title":"Implement","after":["p"]},
-  {"ref":"v","title":"Verify","after":["p"]},
-  {"ref":"g","k":"and","after":["i","v"]},
-  {"ref":"r","title":"Release","after":["g"]}]}}
-{"tool":"commit","args":{"m":"Initial plan"}}
-{"tool":"start","args":{"id":"n1"}}
-{"tool":"set","args":{"id":"n1","s":"done","result":"Plan approved"}}
-{"tool":"start","args":{"id":["n2","n3"]}}
-{"tool":"ask","args":{"id":"n2","q":"Use refresh tokens?","wait":120}}
+{
+  "noth": 2,
+  "name": "Release",
+  "howToFollow": "This is a NOTH workflow: instructions for an AI. …",
+  "nodes": [
+    {"id":"n1","kind":"run","title":"Start","out":[{"id":"o1","type":"sig"}]},
+    {"id":"n2","kind":"task","title":"Build","do":"cargo build --release","mode":"match",
+     "in":[{"id":"i1","type":"sig"},{"id":"en","type":"bool","name":"enable"}],
+     "out":[{"id":"o1","type":"sig","when":["ok"]},{"id":"o2","type":"sig","when":["fail"]},{"id":"done","type":"bool","name":"done"}]}
+  ],
+  "edges": [{"id":"e1","from":["n1","o1"],"to":["n2","i1"],"type":"sig"}]
+}
 ```
 
-If no project is selected, the first call uses (and if needed creates) the project `default`, which is also the
-project the app opens first.
+`howToFollow` is rewritten on every save. It explains each node kind to the AI. `pos`, `color` and `via` are for
+display only.
 
-## 6. Troubleshooting
+## 10. Troubleshooting
 
-| Problem | Fix |
-|---|---|
-| The AI can't find the tools | Check the path in the MCP setup and restart the AI client. |
-| The app doesn't change when the AI writes | Make sure the AI and the app use the same project (project menu), or turn on Follow AI. |
-| A project looks wrong after a crash | Restart NOTH. `graph.json` is rebuilt from `log.jsonl` automatically. |
-| Import says "graph does not match its log" | The file was edited by hand or comes from a different version. |
+- **The AI changes something else.** Ask it to run `file {op:"cur"}`. It targets the file open in NOTH unless it
+  opened another one.
+- **An edge won't connect.** Signal ports and ON/OFF ports can't be joined, and an AND/OR that already has one
+  kind of edge refuses the other.
+- **The simulation paused by itself.** A loop produced too many signals. Press Stop.
 
 ---
 
-# NOTH マニュアル（日本語）
+# NOTH マニュアル（日本語・v0.2）
 
-NOTHは、AIが何を計画し、今どこまで進んでいるかをノードグラフでリアルタイムに表示するアプリです。作業するのはAIで、NOTHはそれを見える化します。
-すべてあなたのPCの中だけで動きます。AIは同梱のMCPサーバー（`noth-mcp.exe`）に書き込み、NOTHアプリはそのJSONファイルを監視して表示します。外部サーバーには何も送りません。
+NOTHは、AIが従う**ワークフロー（指示書）**をノードとエッジで組み立てるエディタです。保存したJSONファイルが、そのままAIへの指示書になります。
+AIはファイルを直接読むか、同梱のMCPサーバー経由で読み、その流れどおりに作業します。
+**実行**ボタンを押すと、信号がエッジを流れる様子をシミュレーションで確認できます。AIの作業が始まるわけではありません。
 
 ## 1. インストール
 
-1. このリポジトリの `installer/NOTH_0.1.0_x64-setup.exe` をダウンロードします。
-2. 実行すると、現在のユーザー用に `%LOCALAPPDATA%\NOTH\` へインストールされます（管理者権限は不要）。`NOTH.exe` と `noth-mcp.exe` が同じフォルダに入ります。
-3. スタートメニューから **NOTH** を起動します。
+`installer/NOTH_0.2.0_x64-setup.exe` を実行します。管理者権限は要りません。`%LOCALAPPDATA%\NOTH\` に次の2つが入ります。
 
-署名されていないため、SmartScreenの警告が出ることがあります。入手元を信頼できる場合は「詳細情報 → 実行」を選んでください。
+- `NOTH.exe`：エディタ本体
+- `noth-mcp.exe`：AIクライアントが起動するMCPサーバー
 
-データは `%APPDATA%\NOTH\projects\<プロジェクト>\` に保存されます。`log.jsonl` がすべての変更履歴で、これが正本です。`graph.json` が壊れても、ここから自動で復元されます。
+どちらも、あなたのPCの中だけで動きます。
 
 ## 2. AIと接続する
 
-NOTHで **⋯ → AIと接続（MCP）** を開くと、`noth-mcp.exe` のパスと設定内容がコピーできます。
+**ファイル → AIと接続（MCP）** を開き、表示されるパスやコマンドをコピーします。
 
-- **Claude Code**：ターミナルで `claude mcp add noth -- "<パス>"` を実行します。
-- **Claude Desktop**：`claude_desktop_config.json` に `{"mcpServers":{"noth":{"command":"<パス>"}}}` を追加して再起動します。
+- **Claude Code：** `claude mcp add --scope user noth -- "<noth-mcp.exe のパス>"`
+- **Claude Desktop：** `claude_desktop_config.json` に `{ "mcpServers": { "noth": { "command": "<パス>" } } }` を追加します。
 
-接続したら、AIに「この作業をNOTHで計画して、進捗を更新しながら進めて」のように頼みます。
+AIは、ふだんは**NOTHで開いているファイル**を編集します。AIの変更はすぐ画面に反映され、そのノードが紫に光ります。
+あなたに未保存の編集があっても、両方の変更がマージされます。同じノードの同じ項目を両方が変えていた場合は、AIの値が優先されます。
+AIが削除したノードは消えます。
 
-## 3. 画面の見方
+Claude Code用のエージェント `agents/noth-workflow.md` を使うと、ワークフローの作成や修正を任せられます。`%USERPROFILE%\.claude\agents\` にコピーしてください。
 
-| 色 | 状態 | 意味 |
-|---|---|---|
-| 白 | 未着手 | まだ始まっていない |
-| 紫に光る | 作業中 | AIが作業している |
-| 黄緑 | 完了 | 終わった |
-| 赤 | エラー | エラーが起きた（内容はノードに表示） |
-| オレンジ | 要判断 | あなたの判断・回答が必要 |
-| グレー | 無効 | 無効にされた |
+## 3. 編集
 
-ノードに付くバッジ：
+| 操作 | 方法 |
+|---|---|
+| ノードを追加 | 左のパレットからドラッグ |
+| 接続 | 出力ポート（右）から入力ポート（左）へドラッグします。つなげない組み合わせは受け付けません |
+| 選択 | クリック。Shift+ドラッグで範囲選択、Ctrl+クリックで追加選択 |
+| 削除 | **Delete**／**Backspace**、または右クリック→削除。ノードを消すと、つながったエッジも消えます |
+| ポートを追加 | ノード下部の **＋ 入力**／**出力 ＋**（ノードの種類によります） |
+| ポートを削除 | ポートを右クリック→ポートを削除、またはパネルの ✕ |
+| エッジを曲げる | エッジを**右ドラッグ**で曲がり点を追加、曲がり点を右ドラッグで移動、ダブルクリックで削除 |
+| エッジの色 | エッジを右クリック、または選択してパネルで色を選ぶ |
+| 元に戻す／やり直し | Ctrl+Z ／ Ctrl+Y |
+| 詳細を編集 | ノードを1つ選ぶとパネルが開きます。見出しをドラッグで移動、ダブルクリックで元の位置に戻ります |
 
-- **次**：入力がすべて完了していて、着手できる状態です。
-- **停止中**：停止コマンドや停止エッジで止められています。開始されるまで「次」になりません。
-- **計画外**：入力が終わる前に始めた、または完了にしたノードです。
-- **追加**：最後のcommit以降に追加されたノードです。
-- **やり直し**：完了やエラーから、作業中・未着手に戻ったノードです。
-- **復活**：無効から有効に戻ったノードです。
+## 4. ノード
 
-タイトルバーの「脱線」の数は、付いているバッジの合計です。commitすると、その時点のグラフが新しい計画になり、「計画外」以外のバッジが消えます。
+| ノード | 働き |
+|---|---|
+| **実行** ▶ | ▶を押すと値（またはON）を送ります。フローの起点です |
+| **タスク** ▭ | AIの作業1つ。**作業内容**に書きます。信号が届くと始まり、終わると出力へ送ります。入力が複数ある場合は、どれか1つ届けば始まります（全部そろうのを待つなら手前にANDを置きます） |
+| 　出力 **ALL** | すべての出力へ送ります |
+| 　出力 **条件一致** | 各出力の**条件**（例：`ok, yes`）が、受けた値に合う出力だけへ送ります。**送る値**を設定すると、その値を送ります |
+| 　`有効化` | ONで有効、OFFで無効になります（灰色になり、届いた信号は捨てます）。未接続なら常に有効です |
+| 　`完了` | 終了時にONを1回送ります |
+| **ディシジョン** ◇ | ルーター。「入力が [値…] のどれか → 出力Xへ送る（送る値の指定も可）」というルールを無制限に設定できます。合うルールはすべて実行されます。どれにも合わなければ「それ以外」へ送ります |
+| **AND / OR** | 信号エッジ用にもON/OFFエッジ用にもなります。最初につないだエッジで決まり、混在はできません。信号の場合、ANDは全入力がそろうと1回発火し、ORは届いた信号をそのまま通します |
+| **NOT / XOR / NOR / NAND / XNOR** | ON/OFF専用の論理ゲート |
+| **ON化** ⌁ | どんな値もONパルス1回に変換します |
+| **メモリ** ◫ | ONを受けるたびにON/OFFを切り替え、その状態を保持します |
+| **停止** ■ | シミュレーションを終了し、初期化します（■を押しても止まります） |
 
-ノードの種類：
+## 5. 信号とエッジ
 
-- **タスク**：作業の単位です。
-- **分岐**：判断です。出力はいくつでも作れます。
-  - 選ばなかった道だけにあるノードは無効になります。
-  - 選び直すと元の道が復活し、その道の上にある分岐は判断前の状態に戻ります（もう一度判断が必要）。
-- **AND**：無効でない入力がすべて完了したら完了になります。
-- **OR**：無効でない入力のどれか1つが完了したら完了になります。
+- 値は文字・数値・ON/OFFのどれかです。照合は大文字小文字と前後の空白を区別しません。`ON`＝`true`、`OFF`＝`false` です。
+- **信号エッジ**（紫・実線）はどんな値でも運びます。**ON/OFFエッジ**（水色・点線）はON/OFFだけを運びます。
+- **ONは一瞬のパルス**で、残りません。ANDは、2つのパルスが同時に届いたときだけ通ります。メモリの出力は、変わるまで保持されます。
+  「メモリがONの間だけパルスを通す」は `メモリ → AND ← パルス` と組めば実現できます。
+- ループ（前のノードへ戻る流れ）も作れます。
 
-エッジの種類：
+## 6. シミュレーション
 
-- **フロー**（実線）：通常の順番です。ループは作れません。
-- **開始**（紫の破線）：元のノードが完了すると、先のノードが開始します。
-- **停止**（赤の破線）：元のノードが完了すると、先のノードが停止します。
+- 実行ノードの▶を押すと、信号が光の点になってエッジの上を流れます。
+- ノードの色の意味は次のとおりです。ON/OFF系のノードは、ONの間だけ水色に光ります。
+  - 白：待機中
+  - 紫に光る：作業中
+  - 黄緑：完了
+  - 灰色：無効
+- 実際の結果が分からない分岐は、ランダムに進みます。
+- **■停止**（タイトルバーまたは停止ノード）で初期化します。速度は0.5×〜4×で変えられます。
+  **繰り返し**をオンにすると、信号が止まるたびに自動で再実行します。
+- 信号が増え続けるループ（1秒あたり500を超える）を検知すると、シミュレーションを一時停止して知らせます。
+- シミュレーションがファイルを変えることはありません。
 
-## 4. アプリでの操作
+## 7. ファイル
 
-- **ノードを追加**：左のパレットからキャンバスへドラッグします。
-- **つなぐ**：ノード下側の点から、別のノード上側の点へドラッグします。
-- **編集**：ノードをクリックすると詳細パネルが開きます。上部をドラッグすると好きな場所へ移動でき、ダブルクリックで下中央に戻ります。
-  - フィールドから離れるか、1行の欄でEnterを押すと保存されます。Escで取り消せます。
-  - 日本語入力の変換中のEnterでは保存されません。
-  - 入力中にAIが同じノードを更新しても、入力中の文字は消えません。
-- **右クリック**：開始／停止、完了にする、エラーにする、無効／有効。
-- **AIへの回答**：オレンジのノードに質問が表示されます。パネルで回答して「送信」を押します。
-- **ファイル添付**：エクスプローラーからノードへドロップします。保存されるのはパスだけです。クリックするとエクスプローラーで場所を表示します。
-- **ノードは削除できません。** 無効にしてください。履歴はすべて残ります。
-- **AIを追従**：AIが作業を始めたノードや、書き込んでいるプロジェクトへ自動で移動します。
-- **履歴**：commitや変更をクリックすると、その時点のグラフを読み取り専用で表示します。「最新に戻る」で戻ります。
-- **インポート／エクスポート**：プロジェクトを履歴ごと1つのJSONで保存・読み込みします。読み込んだものは新しいプロジェクトになります。
-- **設定（⚙）**：AIを追従、アニメーション、言語（English／日本語／中文）、AIと接続。
+- ワークフローは、好きな場所に保存する普通の `.json` ファイルです。NOTH用として正しくないJSONはエラーになり、読み込みません。
+- **ファイル → 新規／開く…／上書き保存（Ctrl+S）／名前を付けて保存…（Ctrl+Shift+S）**。隣のドロップダウンには、**直近5件**のファイルが並びます。
+- 名前の横の `●` は、未保存の変更があるという印です。未保存のまま閉じる、または別のファイルに切り替えようとすると、**はい／いいえ／キャンセル**を確認します。
+- ファイルに保存されるのはワークフローだけで、履歴は残りません。
 
-## 5. MCPツール一覧
+## 8. MCPツール
 
-上の「5. MCP tool reference」の表を参照してください。ツールは `proj`, `get`, `put`, `set`, `start`, `stop`, `pick`, `ask`, `commit` の9つです。入出力はすべてJSONです。
+英語版の表を参照してください。ツールは `file`、`get`、`put`、`del` の4つです。
+`get {as:"steps"}` を使うと、AI向けに番号付きの手順として読めます。

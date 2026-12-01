@@ -157,11 +157,11 @@ pub fn put(w: &mut Workflow, r: PutReq) -> Result<Map<String, Value>> {
     Ok(out)
 }
 
-/// Below the source node (fanned out sideways for its other children), else below everything.
+/// Right of the source node (its other children stack downward), else below everything.
 fn place(w: &Workflow, id: &str, src: Option<String>) -> [f64; 2] {
     if let Some(s) = src.and_then(|s| w.node(&s).cloned()) {
         let siblings = w.edges.iter().filter(|e| e.from.0 == s.id && e.to.0 != id).count() as f64;
-        return [s.pos[0] + siblings * 260.0, s.pos[1] + 160.0];
+        return [s.pos[0] + 300.0, s.pos[1] + siblings * 160.0];
     }
     let low = w.nodes.iter().filter(|n| n.id != id).map(|n| n.pos[1]).fold(f64::NEG_INFINITY, f64::max);
     if low.is_finite() { [0.0, low + 160.0] } else { [0.0, 0.0] }

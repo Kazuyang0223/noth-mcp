@@ -485,10 +485,8 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "1aa79e62e7697b8e29b513a68abacf485adcd1fe8284a4316c5ae868e6633327"
 dependencies = [
  "iana-time-zone",
- "js-sys",
  "num-traits",
  "serde",
- "wasm-bindgen",
  "windows-link",
 ]
 
@@ -2314,7 +2312,7 @@ checksum = "650eef8c711430f1a879fdd01d4745a7deea475becfb90269c06775983bbf086"
 
 [[package]]
 name = "noth"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "noth-core",
  "notify",
@@ -2328,9 +2326,8 @@ dependencies = [
 
 [[package]]
 name = "noth-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
- "chrono",
  "serde",
  "serde_json",
  "tempfile",
@@ -2339,7 +2336,7 @@ dependencies = [
 
 [[package]]
 name = "noth-mcp"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "noth-core",
  "serde",
