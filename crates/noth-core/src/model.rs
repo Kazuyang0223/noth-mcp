@@ -1,137 +1,227 @@
-use chrono::{DateTime, Utc};
+//! NOTH v2 workflow file model. Field names are spelled out so an AI can read the file as instructions.
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::sync::OnceLock;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
-#[serde(rename_all = "lowercase")]
-pub enum Status { #[default] Todo, Run, Done, Err, Ask, Off }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "lowercase")]
-pub enum NodeKind { #[default] Task, Branch, And, Or }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "lowercase")]
-pub enum EdgeKind { #[default] Flow, Start, Stop }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "lowercase")]
-pub enum Actor { #[default] Ai, User, Sys }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum OffBy { Pick, Manual }
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
-#[serde(rename_all = "lowercase")]
-pub enum BranchMode { #[default] User, Ai }
+pub const VERSION: u32 = 2;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub enum Drift { Skip, Add, Redo, Revive }
-
-fn is_false(b: &bool) -> bool { !*b }
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[serde(deny_unknown_fields)]
-pub struct Node {
-    pub id: String,
-    #[serde(default)]
-    pub k: NodeKind,
-    #[serde(default)]
-    pub title: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub body: String,
-    #[serde(default)]
-    pub s: Status,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub result: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub err: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub q: String,
-    #[serde(default, skip_serializing_if = "String::is_empty")]
-    pub a: String,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub files: Vec<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub tags: Vec<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pct: Option<u8>,
-    #[serde(default)]
-    pub by: Actor,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub mode: Option<BranchMode>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub t0: Option<DateTime<Utc>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub t1: Option<DateTime<Utc>>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub pos: Option<[f64; 2]>,
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub paused: bool,
-    #[serde(rename = "offBy", default, skip_serializing_if = "Option::is_none")]
-    pub off_by: Option<OffBy>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub picked: Vec<String>,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub drift: Vec<Drift>,
+pub enum Kind {
+    Task,
+    Decision,
+    And,
+    Or,
+    Not,
+    Xor,
+    Nor,
+    Nand,
+    Xnor,
+    Pulse,
+    Memory,
+    Run,
+    Stop,
 }
 
-impl Node {
-    pub fn new(id: &str, k: NodeKind, title: &str, by: Actor) -> Self {
-        Node { id: id.into(), k, title: title.into(), by, ..Default::default() }
+impl Kind {
+    pub fn name(self) -> &'static str {
+        match self {
+            Kind::Task => "task",
+            Kind::Decision => "decision",
+            Kind::And => "and",
+            Kind::Or => "or",
+            Kind::Not => "not",
+            Kind::Xor => "xor",
+            Kind::Nor => "nor",
+            Kind::Nand => "nand",
+            Kind::Xnor => "xnor",
+            Kind::Pulse => "pulse",
+            Kind::Memory => "memory",
+            Kind::Run => "run",
+            Kind::Stop => "stop",
+        }
     }
-    pub fn is_done(&self) -> bool { self.s == Status::Done }
+    /// and/or take either sig or bool edges (never both); their `any` ports follow the edges.
+    pub fn is_join(self) -> bool {
+        matches!(self, Kind::And | Kind::Or)
+    }
 }
 
-fn yes() -> bool { true }
+/// Port / edge signal type. `any` only appears on ports (and/or, stop).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PType {
+    Sig,
+    Bool,
+    Any,
+}
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
-#[serde(deny_unknown_fields)]
-pub struct Edge {
-    pub id: String,
-    pub from: String,
-    pub to: String,
-    #[serde(default)]
-    pub k: EdgeKind,
-    #[serde(default = "yes")]
-    pub on: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub label: Option<String>,
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum OutMode {
+    All,
+    Match,
+}
+
+fn zero_pos(p: &[f64; 2]) -> bool {
+    p[0] == 0.0 && p[1] == 0.0
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Graph {
+pub struct Port {
+    pub id: String,
+    #[serde(rename = "type")]
+    pub ty: PType,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// Output ports in `match` mode: the values this port accepts.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub when: Vec<Value>,
+    /// Output ports: the value sent (defaults to the received value).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rule {
+    pub when: Vec<Value>,
+    pub out: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub send: Option<Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Node {
+    pub id: String,
+    pub kind: Kind,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    #[serde(rename = "do", default, skip_serializing_if = "String::is_empty")]
+    pub do_: String,
+    #[serde(rename = "in", default, skip_serializing_if = "Vec::is_empty")]
+    pub ins: Vec<Port>,
+    #[serde(rename = "out", default, skip_serializing_if = "Vec::is_empty")]
+    pub outs: Vec<Port>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<OutMode>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<Rule>,
+    /// run: the value it sends when clicked.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<Value>,
+    #[serde(default, skip_serializing_if = "zero_pos")]
+    pub pos: [f64; 2],
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Edge {
+    pub id: String,
+    pub from: (String, String),
+    pub to: (String, String),
+    #[serde(rename = "type")]
+    pub ty: PType,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub via: Vec<[f64; 2]>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Workflow {
+    pub noth: u32,
+    #[serde(default)]
+    pub name: String,
+    #[serde(rename = "howToFollow", default, skip_serializing_if = "String::is_empty")]
+    pub how: String,
     #[serde(default)]
     pub nodes: Vec<Node>,
     #[serde(default)]
-    pub edges: Vec<Edge>,
-    #[serde(default = "one")]
-    pub next_n: u32,
-    #[serde(default = "one")]
-    pub next_e: u32,
+    pub edges: Vec<Edge>,}
+
+impl Workflow {
+    pub fn empty(name: &str) -> Workflow {
+        Workflow { noth: VERSION, name: name.into(), how: String::new(), nodes: vec![], edges: vec![] }
+    }
+    pub fn node(&self, id: &str) -> Option<&Node> {
+        self.nodes.iter().find(|n| n.id == id)
+    }
+    pub fn node_mut(&mut self, id: &str) -> Option<&mut Node> {
+        self.nodes.iter_mut().find(|n| n.id == id)
+    }
+}
+
+/// Per-kind defaults from `schema/kinds.json` (shared with the UI).
+#[derive(Debug, Deserialize)]
+pub struct KindDef {
+    #[serde(rename = "in")]
+    pub ins: Vec<Port>,
+    #[serde(rename = "out")]
+    pub outs: Vec<Port>,
+    #[serde(rename = "addIn")]
+    pub add_in: Option<PType>,
+    #[serde(rename = "addOut")]
+    pub add_out: Option<PType>,
     #[serde(default)]
-    pub seq: u64,
-}
-fn one() -> u32 { 1 }
-
-impl Default for Graph {
-    fn default() -> Self { Graph { nodes: vec![], edges: vec![], next_n: 1, next_e: 1, seq: 0 } }
+    pub mode: Option<OutMode>,
 }
 
-impl Graph {
-    pub fn node(&self, id: &str) -> Option<&Node> { self.nodes.iter().find(|n| n.id == id) }
-    pub fn node_mut(&mut self, id: &str) -> Option<&mut Node> { self.nodes.iter_mut().find(|n| n.id == id) }
-    pub fn edge(&self, id: &str) -> Option<&Edge> { self.edges.iter().find(|e| e.id == id) }
-    /// Enabled edges of kind `k` ending at `id`.
-    pub fn incoming(&self, id: &str, k: EdgeKind) -> Vec<&Edge> {
-        self.edges.iter().filter(|e| e.on && e.k == k && e.to == id).collect()
+pub fn kind_def(k: Kind) -> &'static KindDef {
+    static DEFS: OnceLock<std::collections::HashMap<String, KindDef>> = OnceLock::new();
+    let defs = DEFS.get_or_init(|| {
+        serde_json::from_str(include_str!("../../../schema/kinds.json")).expect("schema/kinds.json is valid")
+    });
+    &defs[k.name()]
+}
+
+impl Node {
+    pub fn new(kind: Kind, id: String) -> Node {
+        let d = kind_def(kind);
+        Node {
+            id,
+            kind,
+            title: String::new(),
+            do_: String::new(),
+            ins: d.ins.clone(),
+            outs: d.outs.clone(),
+            mode: d.mode,
+            rules: vec![],
+            value: None,
+            pos: [0.0, 0.0],
+        }
     }
-    /// Enabled edges of kind `k` starting at `id`.
-    pub fn outgoing(&self, id: &str, k: EdgeKind) -> Vec<&Edge> {
-        self.edges.iter().filter(|e| e.on && e.k == k && e.from == id).collect()
+    pub fn in_port(&self, id: &str) -> Option<&Port> {
+        self.ins.iter().find(|p| p.id == id)
     }
-    pub fn alloc_node_id(&mut self) -> String { let id = format!("n{}", self.next_n); self.next_n += 1; id }
-    pub fn alloc_edge_id(&mut self) -> String { let id = format!("e{}", self.next_e); self.next_e += 1; id }
+    pub fn out_port(&self, id: &str) -> Option<&Port> {
+        self.outs.iter().find(|p| p.id == id)
+    }
+}
+
+/// Canonical form for matching signal values:
+/// true ≡ "ON" ≡ "true", false ≡ "OFF" ≡ "false", strings trimmed and case-insensitive, numbers numerically.
+pub fn normalize(v: &Value) -> String {
+    match v {
+        Value::Bool(true) => "on".into(),
+        Value::Bool(false) => "off".into(),
+        Value::Number(n) => num(n.as_f64().unwrap_or(0.0)),
+        Value::String(s) => {
+            let s = s.trim().to_lowercase();
+            match s.as_str() {
+                "true" | "on" => "on".into(),
+                "false" | "off" => "off".into(),
+                _ => s.parse::<f64>().map(num).unwrap_or(s),
+            }
+        }
+        Value::Null => String::new(),
+        other => other.to_string(),
+    }
+}
+
+fn num(f: f64) -> String {
+    if f.fract() == 0.0 && f.abs() < 1e15 { format!("{}", f as i64) } else { format!("{f}") }
 }
