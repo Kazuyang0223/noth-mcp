@@ -121,3 +121,19 @@ fn bad_args_return_err_text() {
     let (e, v) = m.call("del", json!({"ids":["nope"]}));
     assert!(e, "{v}");
 }
+
+#[test]
+fn frames_via_put_and_get() {
+    let d = tempfile::tempdir().unwrap();
+    let mut m = Mcp::start(d.path());
+    init(&mut m);
+    let (e, v) = m.call("put", json!({"nodes":[{"ref":"s","kind":"run"},{"ref":"a","title":"UI","after":["s"]}],
+        "frames":[{"ref":"fe","name":"Frontend","note":"React","nodes":["a"]}]}));
+    assert!(!e, "{v}");
+    assert_eq!(v["ids"]["fe"], "f1");
+    let (_, g) = m.call("get", json!({}));
+    assert_eq!(g["frames"][0]["nodes"][0], "n2");
+    assert!(g["frames"][0].get("pos").is_none(), "display fields hidden");
+    let (_, s) = m.call("get", json!({"as":"steps"}));
+    assert!(s["steps"].as_str().unwrap().contains("Frontend"));
+}

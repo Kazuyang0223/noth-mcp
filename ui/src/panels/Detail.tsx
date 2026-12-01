@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { addPort, patchEdge, patchNode, removeItems, useDoc } from "../model/doc";
+import { addPort, patchEdge, patchFrame, patchNode, removeItems, useDoc } from "../model/doc";
 import type { Port, Rule, Val, WNode, Workflow } from "../model/types";
 import { useStore, useT } from "../store";
 import { Segmented } from "../ui/Switch";
@@ -195,6 +195,34 @@ function NodeFields({ n }: { n: WNode }) {
   );
 }
 
+function FrameFields({ id }: { id: string }) {
+  const t = useT();
+  const f = useDoc((s) => s.wf.frames?.find((x) => x.id === id));
+  const edit = useDoc((s) => s.edit);
+  if (!f) return null;
+  const color = f.color ?? SIG;
+  return (
+    <>
+      <Row label={t("frame.name")}>
+        <Field key={`${id}:name`} value={f.name} placeholder="Frontend" onCommit={(v) => edit((w) => patchFrame(w, id, { name: v.trim() || "Frame" }))} />
+      </Row>
+      <Row label={t("frame.note")}>
+        <Field key={`${id}:note`} multiline value={f.note ?? ""} placeholder={t("frame.noteHint")} onCommit={(v) => edit((w) => patchFrame(w, id, { note: v || undefined }))} />
+      </Row>
+      <Row label={t("detail.color")}>
+        <div className="swatches">
+          {SWATCHES.map((c) => (
+            <button key={c} className={`sw${c === color ? " on" : ""}`} style={{ background: c }} onClick={() => edit((w) => patchFrame(w, id, { color: c }))} />
+          ))}
+        </div>
+      </Row>
+      <Row label={t("frame.members")}>
+        <div className="hint">{f.nodes.length ? f.nodes.join(", ") : t("frame.empty")}</div>
+      </Row>
+    </>
+  );
+}
+
 function EdgeFields({ id }: { id: string }) {
   const t = useT();
   const e = useDoc((s) => s.wf.edges.find((x) => x.id === id));
@@ -221,20 +249,21 @@ export function Detail() {
   const sel = useStore((s) => s.sel);
   const setSel = useStore((s) => s.setSel);
   const n = useDoc((s) => (sel.nodes.length === 1 ? s.wf.nodes.find((x) => x.id === sel.nodes[0]) : undefined));
-  const edgeId = !n && sel.edges.length === 1 && sel.nodes.length === 0 ? sel.edges[0] : undefined;
-  if (!n && !edgeId) return null;
+  const frame = useDoc((s) => (sel.nodes.length === 1 ? s.wf.frames?.find((x) => x.id === sel.nodes[0]) : undefined));
+  const edgeId = !n && !frame && sel.edges.length === 1 && sel.nodes.length === 0 ? sel.edges[0] : undefined;
+  if (!n && !frame && !edgeId) return null;
 
   return (
     <div ref={drag.ref} className={`sheet${drag.pos ? " moved" : ""}`}
       style={drag.pos ? { left: drag.pos.x, top: drag.pos.y } : undefined}
       onKeyDown={(e) => { if (!(e.ctrlKey || e.metaKey)) e.stopPropagation(); }}>
       <header className="drag" onPointerDown={drag.onPointerDown} onDoubleClick={drag.reset} title={t("detail.dragHint")}>
-        <span className="badge">{n ? n.id : edgeId}</span>
-        <span className="badge">{n ? t(`kind.${n.kind}`) : t("detail.edge")}</span>
+        <span className="badge">{n ? n.id : frame ? frame.id : edgeId}</span>
+        <span className="badge">{n ? t(`kind.${n.kind}`) : frame ? t("kind.frame") : t("detail.edge")}</span>
         <span className="spacer" />
         <button className="icon-btn" onClick={() => setSel({ nodes: [], edges: [] })} aria-label={t("detail.close")}>✕</button>
       </header>
-      {n ? <NodeFields n={n} /> : <EdgeFields id={edgeId!} />}
+      {n ? <NodeFields n={n} /> : frame ? <FrameFields id={frame.id} /> : <EdgeFields id={edgeId!} />}
     </div>
   );
 }

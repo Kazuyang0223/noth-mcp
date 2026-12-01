@@ -4,11 +4,12 @@ import { addPort, removeItems, useDoc } from "../model/doc";
 import { KINDS, isLogic } from "../model/kinds";
 import type { Port, Val, WNode } from "../model/types";
 import { useSim } from "../sim/useSim";
+import { boardRows, D_ROW, DecisionBoard } from "./DecisionBoard";
 import { useStore, useT } from "../store";
 
 export const GLYPH: Record<string, string> = {
   task: "▭", decision: "◇", and: "∧", or: "∨", not: "¬", xor: "⊕", nor: "⊽", nand: "⊼", xnor: "⊙",
-  gate: "⧖", emit: "◉", pulse: "⌁", memory: "◫", run: "▶", stop: "■",
+  gate: "⧖", emit: "◉", pulse: "⌁", memory: "◫", run: "▶", stop: "■", frame: "⬚",
 };
 
 export type CardData = { n: WNode; touched: boolean };
@@ -36,42 +37,6 @@ function inLabel(p: Port, t: (k: string) => string): string {
   return p.name ?? (p.type === "bool" ? "ON/OFF" : t("port.in"));
 }
 
-/**
- * Decision body: arrows fan out from the input to one row per output, each row reading
- * "input values → value sent". The "else" row comes first.
- */
-function DecisionRoutes({ n, outs, t }: { n: WNode; outs: Port[]; t: (k: string) => string }) {
-  const FAN = 30;
-  const h = outs.length * ROW;
-  return (
-    <div className="routes" style={{ height: h }}>
-      <svg className="fan" width={FAN} height={h}>
-        {outs.map((p, i) => {
-          const y = i * ROW + ROW / 2;
-          return <path key={p.id} d={`M 0 ${ROW / 2} C ${FAN / 2} ${ROW / 2}, ${FAN / 2} ${y}, ${FAN - 4} ${y}`} className={p.id === "else" ? "else" : ""} markerEnd="url(#noth-arrow)" />;
-        })}
-        <defs>
-          <marker id="noth-arrow" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto">
-            <path d="M0,0 L6,3 L0,6 z" />
-          </marker>
-        </defs>
-      </svg>
-      {outs.map((p) => {
-        const rules = (n.rules ?? []).filter((r) => r.out === p.id);
-        const when = p.id === "else" ? t("port.else") : rules.flatMap((r) => r.when).map(show).join(" / ") || "—";
-        const sends = p.id === "else" ? [] : [...new Set(rules.map((r) => (r.send === undefined ? t("dec.pass") : show(r.send))))];
-        return (
-          <div className="route" key={p.id} style={{ paddingLeft: FAN + 2 }}>
-            <span className={`when${p.id === "else" ? " else" : ""}`}>{when}</span>
-            <span className="arrow">→</span>
-            <span className="send">{sends.length ? sends.join(" | ") : t("dec.pass")}</span>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
 export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps<CardNode>) {
   const t = useT();
   const { n } = data;
@@ -93,14 +58,14 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
     openMenu({ x: e.clientX, y: e.clientY, items: [{ label: t("port.remove"), onClick: () => edit((w) => removeItems(w, [`${id}.${p.id}`])) }] });
   };
 
-  const handle = (p: Port, side: "in" | "out", i: number) => (
+  const handle = (p: Port, side: "in" | "out", i: number, top = HEAD + i * ROW + ROW / 2) => (
     <Handle
       key={`${side}-${p.id}`}
       id={p.id}
       type={side === "in" ? "target" : "source"}
       position={side === "in" ? Position.Left : Position.Right}
       className={`port t-${p.type}`}
-      style={{ top: HEAD + i * ROW + ROW / 2 }}
+      style={{ top }}
       onContextMenu={(e) => portMenu(e, p)}
     />
   );
@@ -114,7 +79,7 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
   };
 
   return (
-    <div className={cls} style={{ minHeight: HEAD + rows * ROW + 8 }}>
+    <div className={cls} style={{ minHeight: n.kind === "decision" ? HEAD + ROW + boardRows(n, outs.length) * D_ROW + 30 : HEAD + rows * ROW + 8 }}>
       <div className="head">
         <span className="glyph">{GLYPH[n.kind]}</span>
         <span className="title">{n.title || t(`kind.${n.kind}`)}</span>
@@ -125,14 +90,19 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
           </button>
         )}
       </div>
-      {n.kind === "decision" ? <DecisionRoutes n={n} outs={outs} t={t} /> : Array.from({ length: rows }, (_, i) => (
+      {n.kind === "decision" ? (
+        <>
+          <div className="prow"><span className="pin">{t("port.in")}</span><span className="pout muted">{t("board.hint")}</span></div>
+          <DecisionBoard n={n} outs={outs} t={t} />
+        </>
+      ) : Array.from({ length: rows }, (_, i) => (
         <div className="prow" key={i}>
           <span className="pin">{ins[i] ? inLabel(ins[i], t) : ""}</span>
           <span className="pout">{outs[i] ? outLabel(n, outs[i], t) : ""}</span>
         </div>
       ))}
       {ins.map((p, i) => handle(p, "in", i))}
-      {outs.map((p, i) => handle(p, "out", i))}
+      {outs.map((p, i) => (n.kind === "decision" ? handle(p, "out", i, HEAD + ROW + i * D_ROW + D_ROW / 2) : handle(p, "out", i)))}
       {n.kind === "task" && n.do && <div className="do">{n.do}</div>}
       {(def.addIn || def.addOut) && (
         <div className="adders nodrag">

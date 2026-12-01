@@ -2,8 +2,8 @@
 import { create } from "zustand";
 import { KINDS, newNode, nextId } from "./kinds";
 import { eq, merge3 } from "./merge";
-import { canConnect } from "./rules";
-import type { Kind, Opened, PortRef, WEdge, WNode, Workflow, XY } from "./types";
+import { canConnect, normalize } from "./rules";
+import type { Frame, Kind, Opened, PortRef, Val, WEdge, WNode, Workflow, XY } from "./types";
 
 // ---- pure edit helpers (also used by tests) ----
 
@@ -12,11 +12,16 @@ export function addNode(wf: Workflow, kind: Kind, pos: XY): Workflow {
   return { ...wf, nodes: [...wf.nodes, newNode(kind, id, pos)] };
 }
 
-/** Remove nodes, edges or ports ("node.port"). Attached edges go too. Unknown ids are ignored. */
+/** Remove nodes, edges, frames or ports ("node.port"). Attached edges go too; a frame's nodes stay. Unknown ids are ignored. */
 export function removeItems(wf: Workflow, ids: string[]): Workflow {
   let nodes = wf.nodes;
   let edges = wf.edges;
+  let frames = wf.frames;
   for (const id of ids) {
+    if (frames?.some((f) => f.id === id)) {
+      frames = frames.filter((f) => f.id !== id);
+      continue;
+    }
     if (nodes.some((n) => n.id === id)) {
       nodes = nodes.filter((n) => n.id !== id);
       edges = edges.filter((e) => e.from[0] !== id && e.to[0] !== id);
@@ -34,7 +39,11 @@ export function removeItems(wf: Workflow, ids: string[]): Workflow {
       edges = edges.filter((e) => !((e.from[0] === n && e.from[1] === p) || (e.to[0] === n && e.to[1] === p)));
     }
   }
-  return { ...wf, nodes, edges };
+  if (frames) {
+    const live = new Set(nodes.map((n) => n.id));
+    frames = frames.map((f) => (f.nodes.every((n) => live.has(n)) ? f : { ...f, nodes: f.nodes.filter((n) => live.has(n)) }));
+  }
+  return frames ? { ...wf, nodes, edges, frames } : { ...wf, nodes, edges };
 }
 
 export function connect(wf: Workflow, from: PortRef, to: PortRef): Workflow {
@@ -66,6 +75,98 @@ export function addPort(wf: Workflow, node: string, side: "in" | "out"): Workflo
     }),
   };
 }
+
+// ---- frames (named groups of nodes) ----
+
+export function addFrame(wf: Workflow, pos: XY, size: XY = [420, 300]): Workflow {
+  const frames = wf.frames ?? [];
+  const id = nextId("f", frames.map((f) => f.id));
+  const f: Frame = { id, name: "Frame", nodes: [], pos: [Math.round(pos[0]), Math.round(pos[1])], size };
+  return { ...wf, frames: [...frames, f] };
+}
+
+export function patchFrame(wf: Workflow, id: string, f: Partial<Frame>): Workflow {
+  return { ...wf, frames: (wf.frames ?? []).map((x) => (x.id === id ? clean({ ...x, ...f }) : x)) };
+}
+
+/** Recompute each frame's members: the nodes that fit completely inside it. */
+export function refitFrames(wf: Workflow, sizeOf: (n: WNode) => XY): Workflow {
+  if (!wf.frames?.length) return wf;
+  const frames = wf.frames.map((f) => {
+    const [fx, fy] = f.pos, [fw, fh] = f.size;
+    const nodes = wf.nodes.filter((n) => {
+      const [x, y] = n.pos ?? [0, 0];
+      const [w, h] = sizeOf(n);
+      return x >= fx && y >= fy && x + w <= fx + fw && y + h <= fy + fh;
+    }).map((n) => n.id);
+    return nodes.join() === f.nodes.join() ? f : { ...f, nodes };
+  });
+  return frames.every((f, i) => f === wf.frames![i]) ? wf : { ...wf, frames };
+}
+
+/** Move a frame and the nodes inside it. */
+export function moveFrame(wf: Workflow, id: string, d: XY): Workflow {
+  const f = wf.frames?.find((x) => x.id === id);
+  if (!f) return wf;
+  const members = new Set(f.nodes);
+  return {
+    ...wf,
+    frames: wf.frames!.map((x) => (x.id === id ? { ...x, pos: [x.pos[0] + d[0], x.pos[1] + d[1]] as XY } : x)),
+    nodes: wf.nodes.map((n) => (members.has(n.id) ? { ...n, pos: [(n.pos?.[0] ?? 0) + d[0], (n.pos?.[1] ?? 0) + d[1]] as XY } : n)),
+  };
+}
+
+// ---- decision wiring: input values (left) connected to outputs (right) ----
+
+const sameVal = (a: Val, b: Val) => normalize(a) === normalize(b);
+
+/** The input values a decision lists on its left: its own list, plus any used by rules. */
+export function caseList(n: WNode): Val[] {
+  const out: Val[] = [...(n.cases ?? [])];
+  for (const r of n.rules ?? []) for (const v of r.when) if (!out.some((x) => sameVal(x, v))) out.push(v);
+  return out;
+}
+
+function onNode(wf: Workflow, id: string, fn: (n: WNode) => WNode): Workflow {
+  return { ...wf, nodes: wf.nodes.map((n) => (n.id === id ? clean(fn(n)) : n)) };
+}
+
+export const addCase = (wf: Workflow, id: string, v: Val) =>
+  onNode(wf, id, (n) => (caseList(n).some((x) => sameVal(x, v)) ? n : { ...n, cases: [...caseList(n), v] }));
+
+export const renameCase = (wf: Workflow, id: string, from: Val, to: Val) =>
+  onNode(wf, id, (n) => ({
+    ...n,
+    cases: caseList(n).map((x) => (sameVal(x, from) ? to : x)),
+    rules: (n.rules ?? []).map((r) => ({ ...r, when: r.when.map((x) => (sameVal(x, from) ? to : x)) })),
+  }));
+
+export const removeCase = (wf: Workflow, id: string, v: Val) =>
+  onNode(wf, id, (n) => ({
+    ...n,
+    cases: caseList(n).filter((x) => !sameVal(x, v)),
+    rules: (n.rules ?? []).map((r) => ({ ...r, when: r.when.filter((x) => !sameVal(x, v)) })).filter((r) => r.when.length),
+  }));
+
+/** Connect input value `v` to output `out` (one rule per output collects its values). */
+export const wire = (wf: Workflow, id: string, v: Val, out: string) =>
+  onNode(wf, id, (n) => {
+    const rules = n.rules ?? [];
+    const cases = caseList(n).some((x) => sameVal(x, v)) ? caseList(n) : [...caseList(n), v];
+    const i = rules.findIndex((r) => r.out === out && r.send === undefined);
+    if (i >= 0) {
+      if (rules[i].when.some((x) => sameVal(x, v))) return n;
+      return { ...n, cases, rules: rules.map((r, j) => (j === i ? { ...r, when: [...r.when, v] } : r)) };
+    }
+    return { ...n, cases, rules: [...rules, { when: [v], out }] };
+  });
+
+export const unwire = (wf: Workflow, id: string, v: Val, out: string) =>
+  onNode(wf, id, (n) => ({
+    ...n,
+    cases: caseList(n),
+    rules: (n.rules ?? []).map((r) => (r.out === out ? { ...r, when: r.when.filter((x) => !sameVal(x, v)) } : r)).filter((r) => r.when.length),
+  }));
 
 export interface Clip { nodes: WNode[]; edges: WEdge[] }
 

@@ -19,9 +19,12 @@ export interface WNode {
   out?: Port[];
   mode?: "all" | "match";
   rules?: Rule[];
+  /** decision: input values listed on its left side */
+  cases?: Val[];
   value?: Val;
   pos?: XY;
 }
 export interface WEdge { id: string; from: PortRef; to: PortRef; type: EType; color?: string; via?: XY[] }
-export interface Workflow { noth: 2; name: string; howToFollow?: string; nodes: WNode[]; edges: WEdge[] }
+export interface Frame { id: string; name: string; note?: string; nodes: string[]; pos: XY; size: XY; color?: string }
+export interface Workflow { noth: 2; name: string; howToFollow?: string; nodes: WNode[]; edges: WEdge[]; frames?: Frame[] }
 export interface Opened { path: string; wf: Workflow; untitled: boolean; recent: string[] }

@@ -94,5 +94,19 @@
   "detail.outValue": "value sent",
   "detail.outValueHint": "value sent (empty = as received)",
   "detail.emitValue": "Value",
-  "detail.emitHint": "Sent each time an ON arrives."
+  "detail.emitHint": "Sent each time an ON arrives.",
+  "board.removeValue": "Remove value",
+  "board.editHint": "Double-click to edit",
+  "board.outHint": "Double-click to set the value sent",
+  "board.newValue": "value",
+  "board.value": "value",
+  "board.hint": "drag ● to ● to connect",
+  "kind.frame": "Frame",
+  "frame.delete": "Delete frame (keeps nodes)",
+  "frame.name": "Name",
+  "frame.note": "Note",
+  "frame.noteHint": "What this group means, e.g. React + TypeScript",
+  "frame.members": "Nodes",
+  "frame.empty": "none yet: drag nodes inside",
+  "palette.organize": "Organize"
 }

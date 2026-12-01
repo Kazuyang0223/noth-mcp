@@ -1,7 +1,7 @@
 // Three-way merge of the user's unsaved workflow with the file the AI just wrote. AI wins conflicts.
 import { nextId } from "./kinds";
 import { canConnect } from "./rules";
-import type { WEdge, WNode, Workflow } from "./types";
+import type { Frame, WEdge, WNode, Workflow } from "./types";
 
 export function eq(a: unknown, b: unknown): boolean {
   if (a === b) return true;
@@ -80,6 +80,13 @@ export function merge3(base: Workflow, mine: Workflow, theirs: Workflow): Workfl
   const rank = new Map(edges.out.map((e, i) => [e.id, i]));
   kept.sort((a, b) => rank.get(a.id)! - rank.get(b.id)!);
   const out: Workflow = { noth: 2, name: eq(theirs.name, base.name) ? mine.name : theirs.name, nodes: nodes.out, edges: kept };
+  if (base.frames || mine.frames || theirs.frames) {
+    const mineFrames = (mine.frames ?? []).map((f) => ({ ...f, nodes: f.nodes.map((n) => rename.get(n) ?? n) }));
+    const fr = mergeList<Frame>(base.frames ?? [], mineFrames, theirs.frames ?? []);
+    for (const f of fr.clashed) fr.out.push({ ...f, id: nextId("f", [...fr.out.map((x) => x.id), ...mineFrames.map((x) => x.id)]) });
+    const ids = new Set(nodes.out.map((n) => n.id));
+    out.frames = fr.out.map((f) => ({ ...f, nodes: f.nodes.filter((n) => ids.has(n)) }));
+  }
   if (theirs.howToFollow) out.howToFollow = theirs.howToFollow;
   return out;
 }

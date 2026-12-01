@@ -15,9 +15,9 @@ pub fn list() -> Value {
           "inputSchema": obj(json!({ "op": { "enum": ["cur", "open", "new", "recent"] }, "path": s("string"), "name": s("string") }), &["op"]) },
         { "name": "get", "description": "Workflow (no display fields). id=one node+its edges. as=\"steps\": numbered reading + how to follow",
           "inputSchema": obj(json!({ "id": s("string"), "as": { "enum": ["steps"] } }), &[]) },
-        { "name": "put", "description": "Add/update. node{id|ref,kind:task|decision|and|or|not|xor|nor|nand|xnor|gate|emit|pulse|memory|run|stop,title,do,mode:all|match,in[],out[]{id,type:sig|bool,when[],value},rules[]{when[],out,send},value,after:[ref|id]} edge{id?,from:[node|ref,port],to:[node|ref,port],color}",
-          "inputSchema": obj(json!({ "nodes": s("array"), "edges": s("array") }), &[]) },
-        { "name": "del", "description": "Delete nodes, edges or ports (\"node.port\"); attached edges go too",
+        { "name": "put", "description": "Add/update. node{id|ref,kind:task|decision|and|or|not|xor|nor|nand|xnor|gate|emit|pulse|memory|run|stop,title,do,mode:all|match,in[],out[]{id,type:sig|bool,when[],value},rules[]{when[],out,send},cases[],value,after:[ref|id]} edge{id?,from:[node|ref,port],to:[node|ref,port],color} frame{id|ref,name,note,nodes:[ref|id]} (frame = named group, e.g. Frontend)",
+          "inputSchema": obj(json!({ "nodes": s("array"), "edges": s("array"), "frames": s("array") }), &[]) },
+        { "name": "del", "description": "Delete nodes, edges, frames or ports (\"node.port\"); attached edges go too",
           "inputSchema": obj(json!({ "ids": {} }), &["ids"]) }
     ])
 }
@@ -50,6 +50,13 @@ fn lean(w: &Workflow) -> Value {
         o.remove("howToFollow");
         for n in o.get_mut("nodes").and_then(|x| x.as_array_mut()).into_iter().flatten() {
             n.as_object_mut().map(|n| n.remove("pos"));
+        }
+        for f in o.get_mut("frames").and_then(|x| x.as_array_mut()).into_iter().flatten() {
+            if let Some(f) = f.as_object_mut() {
+                for k in ["pos", "size", "color"] {
+                    f.remove(k);
+                }
+            }
         }
         for e in o.get_mut("edges").and_then(|x| x.as_array_mut()).into_iter().flatten() {
             if let Some(e) = e.as_object_mut() {

@@ -32,6 +32,8 @@ You operate NOTH through the `noth` MCP tools only. You never edit files directl
   for conditions such as "only while X is on". A task's `done` output sends ON, and its `enable` input turns the
   task ON or OFF.
 - For **loops**, connect a later output back to an earlier input. For example, Fix `o1` → Build `i1`.
+- **Group work** with frames: `frames:[{ref:"fe",name:"Frontend",note:"React + TypeScript",nodes:["a","b"]}]` in the same `put`. The frame is sized around its nodes. Use frames whenever the caller names areas (frontend/backend, phases, owners).
+- In a `decision`, list the input values in `cases`, set what each output sends with the output's `value`, and connect values to outputs with `rules:[{when:["A"],out:"o1"}]`.
 - Finish paths with `{kind:"stop"}` where the flow should end.
 - Leave out `pos`: new nodes are placed to the right of their `after` source.
 
@@ -39,7 +41,7 @@ You operate NOTH through the `noth` MCP tools only. You never edit files directl
 
 - Change fields: `put {nodes:[{id, title|do|mode|out…}]}`. Sending `out` or `in` replaces the whole port list.
 - Add work: `put` new nodes with `after`, or with explicit edges.
-- Remove: `del {ids:[…]}`. This works for nodes, edges, or ports as `"n3.o2"`. Attached edges go too.
+- Remove: `del {ids:[…]}`. This works for nodes, edges, frames (`f1`), or ports as `"n3.o2"`. Attached edges go too.
 - Rewire: `del` the old edge id, then `put` the new edge.
 
 ## Reading a workflow
