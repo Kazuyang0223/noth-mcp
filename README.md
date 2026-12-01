@@ -72,7 +72,7 @@ and reads them back as steps (runs on Haiku). Copy it to `%USERPROFILE%\.claude\
 |---|---|---|
 | `file` | `op: cur\|open\|new\|recent`, `path?`, `name?` | which file is targeted; open / create one; recent files |
 | `get` | `id?`, `as?: "steps"` | the workflow (without display fields), one node with its edges, or a numbered step list plus `how` |
-| `put` | `nodes[]`, `edges[]`, `frames[]` | add or update. New nodes use `ref` (and optionally `after:[ref\|id]`, which adds signal edges). Edges are `{from:[node\|ref, port], to:[node\|ref, port], color?}`. Frames are `{ref, name, note?, nodes:[ref|id]}`, sized around their nodes |
+| `put` | `nodes[]`, `edges[]`, `frames[]` | add or update. New nodes use `ref` (and optionally `after:[ref\|id]`, which adds signal edges). Edges are `{from:[node\|ref, port], to:[node\|ref, port], color?}`. Frames are `{ref, name, note?, nodes:[ref\|id]}`, sized around their nodes |
 | `del` | `ids` | delete nodes, edges, frames or ports (`"n3.o2"`). Attached edges are deleted too |
 
 Example:
