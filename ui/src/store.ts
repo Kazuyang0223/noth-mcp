@@ -22,6 +22,9 @@ interface S {
   settings: Settings;
   toasts: Toast[];
   sel: { nodes: string[]; edges: string[] };
+  /** Item whose details panel is open (opened by clicking an already-selected item). */
+  detail: string | null;
+  setDetail: (id: string | null) => void;
   menu: { x: number; y: number; items: MenuItem[] } | null;
   ask: { text: string; resolve: (a: Answer) => void } | null;
   setPanel: (p: Panel) => void;
@@ -42,6 +45,8 @@ export const useStore = create<S>((set, get) => ({
   settings: loadSettings(),
   toasts: [],
   sel: { nodes: [], edges: [] },
+  detail: null,
+  setDetail: (detail) => set({ detail }),
   menu: null,
   ask: null,
   setPanel: (panel) => set({ panel }),
@@ -50,7 +55,7 @@ export const useStore = create<S>((set, get) => ({
     safeSet(SETTINGS_KEY, JSON.stringify(settings));
     set({ settings });
   },
-  setSel: (sel) => set({ sel }),
+  setSel: (sel) => set((s) => ({ sel, detail: s.detail && (sel.nodes.includes(s.detail) || sel.edges.includes(s.detail)) ? s.detail : null })),
   openMenu: (menu) => set({ menu }),
   confirm: (text) => {
     get().ask?.resolve("cancel"); // a newer prompt cancels an older one instead of leaving it hanging

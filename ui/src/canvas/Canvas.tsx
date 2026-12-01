@@ -81,6 +81,12 @@ export function Canvas() {
   const { fitView, screenToFlowPosition } = useReactFlow();
   const mouse = useRef<{ x: number; y: number } | null>(null);
   const pendingSel = useRef<string[] | null>(null);
+  // First click selects; clicking the same item again opens its details.
+  const lastClick = useRef<string | null>(null);
+  const clickItem = useCallback((id: string) => {
+    if (lastClick.current === id) useStore.getState().setDetail(id);
+    else lastClick.current = id;
+  }, []);
   const fitted = useRef("");
 
   useEffect(() => {
@@ -162,6 +168,8 @@ export function Canvas() {
     setEdges((es) => applyEdgeChanges(ch.filter((c) => c.type === "select"), es));
   }, []);
   const onSelectionChange = useCallback(({ nodes: ns, edges: es }: OnSelectionChangeParams) => {
+    const ids = [...ns, ...es].map((x) => x.id);
+    if (ids.length !== 1 || ids[0] !== lastClick.current) lastClick.current = null;
     setSel({ nodes: ns.map((n) => n.id), edges: es.map((e) => e.id) });
   }, [setSel]);
 
@@ -194,7 +202,9 @@ export function Canvas() {
         onSelectionChange={onSelectionChange}
         onConnect={onConnect}
         isValidConnection={isValid}
-        onPaneClick={() => openMenu(null)}
+        onPaneClick={() => { openMenu(null); lastClick.current = null; useStore.getState().setDetail(null); }}
+        onNodeClick={(_, n) => clickItem(n.id)}
+        onEdgeClick={(_, e) => clickItem(e.id)}
         onNodeDragStop={(_, __, dragged) => edit((w) => {
           let out = w;
           const carried = new Set<string>();

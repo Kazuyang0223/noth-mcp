@@ -18,7 +18,7 @@ edges and nodes lighting up, so you can check the logic before an AI uses it. It
 
 ## 1. Install
 
-Run `installer/NOTH_0.2.2_x64-setup.exe` (Windows x64). It installs for the current user, without admin rights,
+Run `installer/NOTH_0.2.3_x64-setup.exe` (Windows x64). It installs for the current user, without admin rights,
 into `%LOCALAPPDATA%\NOTH\`:
 
 - `NOTH.exe`: the editor
@@ -55,7 +55,7 @@ The ready-made Claude Code agent `agents/noth-workflow.md` builds and edits work
 | Bend an edge | **Right-drag** the edge to add a bend point, right-drag a bend point to move it, double-click it to remove it |
 | Edge color | Right-click the edge, or select it and pick a color in the panel |
 | Undo / Redo | Ctrl+Z / Ctrl+Y (Ctrl+Shift+Z) |
-| Edit details | Select one node: the panel opens. Drag its header to move it; double-click the header to reset its position |
+| Edit details | Click a node to select it, then **click it again** to open its panel (also for edges and frames). Drag the panel header to move it; double-click the header to reset its position |
 
 ## 4. Nodes
 
@@ -74,7 +74,7 @@ The ready-made Claude Code agent `agents/noth-workflow.md` builds and edits work
 | **To value** ◉ | ON/OFF in, Signal out | Sends its value each time an ON arrives (the reverse of To ON) |
 | **To ON** ⌁ | Signal in, ON/OFF out | Turns any value into a single ON pulse |
 | **Memory** ◫ | ON/OFF in and out | Each ON flips it between ON and OFF, and it holds the result. Use it to remember a state |
-| **Frame** ⬚ | — | A named area (e.g. Frontend / Backend) with a note for the AI. Nodes that fit completely inside belong to it. Drag its title to move it with its nodes; drag a corner when selected to resize. Deleting a frame keeps its nodes |
+| **Frame** ⬚ | — | A named area (e.g. Frontend / Backend) with a note for the AI. Nodes that fit completely inside belong to it. Drag its title to move it with its nodes. Drag any edge of its border (or a corner) to resize it. Deleting a frame keeps its nodes |
 | **Stop** ■ | in (any) | Ends and resets the simulation. Click ■ to stop by hand |
 
 ## 5. Signals and edges
@@ -166,7 +166,7 @@ AIはファイルを直接読むか、同梱のMCPサーバー経由で読み、
 
 ## 1. インストール
 
-`installer/NOTH_0.2.2_x64-setup.exe` を実行します。管理者権限は要りません。`%LOCALAPPDATA%\NOTH\` に次の2つが入ります。
+`installer/NOTH_0.2.3_x64-setup.exe` を実行します。管理者権限は要りません。`%LOCALAPPDATA%\NOTH\` に次の2つが入ります。
 
 - `NOTH.exe`：エディタ本体
 - `noth-mcp.exe`：AIクライアントが起動するMCPサーバー
@@ -200,7 +200,7 @@ Claude Code用のエージェント `agents/noth-workflow.md` を使うと、ワ
 | エッジを曲げる | エッジを**右ドラッグ**で曲がり点を追加、曲がり点を右ドラッグで移動、ダブルクリックで削除 |
 | エッジの色 | エッジを右クリック、または選択してパネルで色を選ぶ |
 | 元に戻す／やり直し | Ctrl+Z ／ Ctrl+Y |
-| 詳細を編集 | ノードを1つ選ぶとパネルが開きます。見出しをドラッグで移動、ダブルクリックで元の位置に戻ります |
+| 詳細を編集 | ノードをクリックで選択し、**もう一度クリック**するとパネルが開きます（エッジ・枠も同じ）。見出しをドラッグで移動、ダブルクリックで元の位置に戻ります |
 
 ## 4. ノード
 
@@ -219,7 +219,7 @@ Claude Code用のエージェント `agents/noth-workflow.md` を使うと、ワ
 | **入力化** ◉ | ONが届くたびに、設定した値を出力します（ON化の逆） |
 | **ON化** ⌁ | どんな値もONパルス1回に変換します |
 | **メモリ** ◫ | ONを受けるたびにON/OFFを切り替え、その状態を保持します |
-| **枠** ⬚ | 名前の付いた範囲（例：フロントエンド／バックエンド）。AI向けの説明も書けます。枠の中にすっぽり入ったノードがその枠に属します。見出しをドラッグすると中のノードごと移動、選択して角をドラッグで大きさ変更。枠を消してもノードは残ります |
+| **枠** ⬚ | 名前の付いた範囲（例：フロントエンド／バックエンド）。AI向けの説明も書けます。枠の中にすっぽり入ったノードがその枠に属します。見出しをドラッグすると中のノードごと移動、枠線（辺でも角でも）をドラッグで大きさ変更。枠を消してもノードは残ります |
 | **停止** ■ | シミュレーションを終了し、初期化します（■を押しても止まります） |
 
 ## 5. 信号とエッジ
