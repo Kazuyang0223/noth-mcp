@@ -1,4 +1,8 @@
+pub mod edit;
+pub mod file;
+pub mod how;
 pub mod model;
+pub mod steps;
 pub mod validate;
 
 mod error;
