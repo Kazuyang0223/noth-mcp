@@ -76,6 +76,9 @@ pub fn validate(w: &Workflow) -> Result<()> {
         if let Some(v) = &n.value {
             scalar(v, &format!("{} value", n.id))?;
         }
+        for v in &n.cases {
+            scalar(v, &format!("{} cases", n.id))?;
+        }
     }
     let mut eids = HashSet::new();
     for e in &w.edges {
@@ -92,6 +95,17 @@ pub fn validate(w: &Workflow) -> Result<()> {
         for p in [fp, tp] {
             if p.ty != PType::Any && p.ty != e.ty {
                 return Err(bad(format!("edge {}: port {} is {:?} but the edge is {:?}", e.id, p.id, p.ty, e.ty).to_lowercase()));
+            }
+        }
+    }
+    let mut fids = HashSet::new();
+    for f in &w.frames {
+        if f.id.is_empty() || !fids.insert(f.id.as_str()) || ids.contains(f.id.as_str()) {
+            return Err(bad(format!("duplicate or empty frame id '{}'", f.id)));
+        }
+        for n in &f.nodes {
+            if w.node(n).is_none() {
+                return Err(bad(format!("frame {}: unknown node {n}", f.id)));
             }
         }
     }

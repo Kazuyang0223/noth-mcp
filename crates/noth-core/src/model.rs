@@ -113,6 +113,9 @@ pub struct Node {
     pub mode: Option<OutMode>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub rules: Vec<Rule>,
+    /// decision: the input values listed on its left side (rules connect them to outputs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cases: Vec<Value>,
     /// run: the value it sends when clicked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<Value>,
@@ -145,11 +148,32 @@ pub struct Workflow {
     #[serde(default)]
     pub nodes: Vec<Node>,
     #[serde(default)]
-    pub edges: Vec<Edge>,}
+    pub edges: Vec<Edge>,
+    /// Named areas: every node listed in a frame belongs to it (e.g. "Frontend").
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub frames: Vec<Frame>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Frame {
+    pub id: String,
+    pub name: String,
+    /// What the frame means for the work (e.g. "React + TypeScript").
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    /// Member node ids.
+    #[serde(default)]
+    pub nodes: Vec<String>,
+    pub pos: [f64; 2],
+    pub size: [f64; 2],
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+}
 
 impl Workflow {
     pub fn empty(name: &str) -> Workflow {
-        Workflow { noth: VERSION, name: name.into(), how: String::new(), nodes: vec![], edges: vec![] }
+        Workflow { noth: VERSION, name: name.into(), how: String::new(), nodes: vec![], edges: vec![], frames: vec![] }
     }
     pub fn node(&self, id: &str) -> Option<&Node> {
         self.nodes.iter().find(|n| n.id == id)
@@ -194,6 +218,7 @@ impl Node {
             outs: d.outs.clone(),
             mode: d.mode,
             rules: vec![],
+            cases: vec![],
             value: None,
             pos: [0.0, 0.0],
         }

@@ -1,5 +1,5 @@
 //! Edits used by the MCP server: `put` (add/update, all-or-nothing) and `del` (with cascade).
-use crate::model::{Edge, Kind, Node, OutMode, PType, Port, Rule, Workflow};
+use crate::model::{Edge, Frame, Kind, Node, OutMode, PType, Port, Rule, Workflow};
 use crate::validate::{can_connect, validate};
 use crate::{NothError, Result};
 use serde::Deserialize;
@@ -22,6 +22,7 @@ pub struct NodeIn {
     pub outs: Option<Vec<Port>>,
     pub mode: Option<OutMode>,
     pub rules: Option<Vec<Rule>>,
+    pub cases: Option<Vec<Value>>,
     pub value: Option<Value>,
     pub pos: Option<[f64; 2]>,
     /// Refs or ids of nodes this one follows (a signal edge is added from each).
@@ -41,11 +42,56 @@ pub struct EdgeIn {
 
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct FrameIn {
+    pub id: Option<String>,
+    #[serde(rename = "ref")]
+    pub r#ref: Option<String>,
+    pub name: Option<String>,
+    pub note: Option<String>,
+    pub color: Option<String>,
+    /// Member nodes (refs or ids). Without pos/size the frame is fitted around them.
+    pub nodes: Option<Vec<String>>,
+    pub pos: Option<[f64; 2]>,
+    pub size: Option<[f64; 2]>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct PutReq {
     #[serde(default)]
     pub nodes: Vec<NodeIn>,
     #[serde(default)]
     pub edges: Vec<EdgeIn>,
+    #[serde(default)]
+    pub frames: Vec<FrameIn>,
+}
+
+/// Rough on-screen size of a node (matches the editor closely enough to fit frames around nodes).
+pub fn node_size(n: &Node) -> [f64; 2] {
+    let w = match n.kind {
+        Kind::Task => 230.0,
+        Kind::Decision => 290.0,
+        _ => 150.0,
+    };
+    let rows = if n.kind == Kind::Decision {
+        1 + n.outs.len().max(n.cases.len())
+    } else {
+        n.ins.len().max(n.outs.len()).max(1)
+    };
+    [w, 34.0 + rows as f64 * 22.0 + 30.0]
+}
+
+fn fit(w: &Workflow, ids: &[String]) -> Option<([f64; 2], [f64; 2])> {
+    let ns: Vec<&Node> = ids.iter().filter_map(|i| w.node(i)).collect();
+    if ns.is_empty() {
+        return None;
+    }
+    let (pad, title) = (30.0, 34.0);
+    let x0 = ns.iter().map(|n| n.pos[0]).fold(f64::INFINITY, f64::min) - pad;
+    let y0 = ns.iter().map(|n| n.pos[1]).fold(f64::INFINITY, f64::min) - pad - title;
+    let x1 = ns.iter().map(|n| n.pos[0] + node_size(n)[0]).fold(f64::NEG_INFINITY, f64::max) + pad;
+    let y1 = ns.iter().map(|n| n.pos[1] + node_size(n)[1]).fold(f64::NEG_INFINITY, f64::max) + pad;
+    Some(([x0.round(), y0.round()], [(x1 - x0).round(), (y1 - y0).round()]))
 }
 
 fn next_id(prefix: &str, taken: impl Iterator<Item = String>) -> String {
@@ -111,6 +157,7 @@ pub fn put(w: &mut Workflow, r: PutReq) -> Result<Map<String, Value>> {
         if let Some(v) = &n.outs { node.outs = v.clone(); }
         if let Some(v) = n.mode { node.mode = Some(v); }
         if let Some(v) = &n.rules { node.rules = v.clone(); }
+        if let Some(v) = &n.cases { node.cases = v.clone(); }
         if let Some(v) = &n.value { node.value = Some(v.clone()); }
         if let Some(v) = n.pos { node.pos = v; }
     }
@@ -152,6 +199,37 @@ pub fn put(w: &mut Workflow, r: PutReq) -> Result<Map<String, Value>> {
         cur.via = e.via.clone().unwrap_or_default();
     }
 
+    for f in &r.frames {
+        let members = f.nodes.as_ref().map(|ns| ns.iter().map(|n| resolve(&refs, n)).collect::<Vec<_>>());
+        let id = match &f.id {
+            Some(id) => {
+                if !work.frames.iter().any(|x| &x.id == id) {
+                    return Err(NothError::NotFound(format!("frame {id} (use \"ref\" for new frames)")));
+                }
+                id.clone()
+            }
+            None => {
+                let id = next_id("f", work.frames.iter().map(|x| x.id.clone()));
+                let name = f.name.clone().ok_or_else(|| NothError::Invalid("new frame needs a name".into()))?;
+                work.frames.push(Frame { id: id.clone(), name, note: String::new(), nodes: vec![], pos: [0.0, 0.0], size: [400.0, 300.0], color: None });
+                out.insert(f.r#ref.clone().unwrap_or_else(|| id.clone()), Value::String(id.clone()));
+                id
+            }
+        };
+        let fitted = match (&members, f.pos, f.size) {
+            (Some(m), None, None) => fit(&work, m),
+            _ => None,
+        };
+        let fr = work.frames.iter_mut().find(|x| x.id == id).unwrap();
+        if let Some(v) = &f.name { fr.name = v.clone(); }
+        if let Some(v) = &f.note { fr.note = v.clone(); }
+        if let Some(v) = &f.color { fr.color = Some(v.clone()); }
+        if let Some(m) = members { fr.nodes = m; }
+        if let Some(v) = f.pos { fr.pos = v; }
+        if let Some(v) = f.size { fr.size = v; }
+        if let Some((p, s)) = fitted { fr.pos = p; fr.size = s; }
+    }
+
     validate(&work)?;
     *w = work;
     Ok(out)
@@ -167,7 +245,7 @@ fn place(w: &Workflow, id: &str, src: Option<String>) -> [f64; 2] {
     if low.is_finite() { [0.0, low + 160.0] } else { [0.0, 0.0] }
 }
 
-/// Delete nodes, edges or ports (`"node.port"`). Attached edges go too. Returns every removed id.
+/// Delete nodes, edges, frames or ports (`"node.port"`). Attached edges go too; a frame's nodes stay. Returns every removed id.
 pub fn del(w: &mut Workflow, ids: &[String]) -> Result<Vec<String>> {
     let mut work = w.clone();
     let mut removed: Vec<String> = vec![];
@@ -175,6 +253,7 @@ pub fn del(w: &mut Workflow, ids: &[String]) -> Result<Vec<String>> {
     for id in ids {
         let known = w.node(id).is_some()
             || w.edges.iter().any(|e| &e.id == id)
+            || w.frames.iter().any(|f| &f.id == id)
             || id.split_once('.').is_some_and(|(n, p)| w.node(n).is_some_and(|n| n.in_port(p).is_some() || n.out_port(p).is_some()));
         if !known {
             return Err(NothError::NotFound(id.clone()));
@@ -186,6 +265,9 @@ pub fn del(w: &mut Workflow, ids: &[String]) -> Result<Vec<String>> {
         }
         if let Some(i) = work.nodes.iter().position(|n| &n.id == id) {
             work.nodes.remove(i);
+            for f in &mut work.frames {
+                f.nodes.retain(|n| n != id);
+            }
             work.edges.retain(|e| {
                 let keep = &e.from.0 != id && &e.to.0 != id;
                 if !keep { removed.push(e.id.clone()); }
@@ -193,6 +275,8 @@ pub fn del(w: &mut Workflow, ids: &[String]) -> Result<Vec<String>> {
             });
         } else if let Some(i) = work.edges.iter().position(|e| &e.id == id) {
             work.edges.remove(i);
+        } else if let Some(i) = work.frames.iter().position(|f| &f.id == id) {
+            work.frames.remove(i);
         } else if let Some((n, p)) = id.split_once('.') {
             let node = work.node_mut(n).ok_or_else(|| NothError::NotFound(format!("node {n}")))?;
             let had = node.ins.len() + node.outs.len();

@@ -12,4 +12,4 @@ With any ON/OFF input, and/or (like not/xor/nor/nand/xnor) are logic gates; an a
 input gets ON. \"emit\" sends its \"value\" when it gets ON. \"pulse\" turns any value into one ON. \
 \"memory\" flips between ON and OFF on each ON it receives and holds it. \"stop\" ends the workflow. \
 Values match ignoring case; ON = true, OFF = false. Loops are allowed. \
-\"pos\", \"color\" and \"via\" are only for display; ignore them.";
+\"frames\" are named groups (e.g. Frontend): every node listed in a frame belongs to it; follow the frame's \"note\" for those nodes. \n\"pos\", \"size\", \"color\" and \"via\" are only for display; ignore them.";

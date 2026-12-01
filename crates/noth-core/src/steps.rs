@@ -12,8 +12,13 @@ fn val(v: &Value) -> String {
     }
 }
 
-fn label(n: &Node) -> String {
-    let mut s = format!("[{} {}]", n.kind.name(), n.id);
+fn label(w: &Workflow, n: &Node) -> String {
+    let frames: Vec<&str> = w.frames.iter().filter(|f| f.nodes.contains(&n.id)).map(|f| f.name.as_str()).collect();
+    let mut s = if frames.is_empty() {
+        format!("[{} {}]", n.kind.name(), n.id)
+    } else {
+        format!("[{} {} @ {}]", n.kind.name(), n.id, frames.join(", "))
+    };
     if !n.title.is_empty() {
         s += &format!(" {}", n.title);
     }
@@ -58,7 +63,7 @@ pub fn steps(w: &Workflow) -> String {
                 for r in &n.rules {
                     let to = targets(n, &r.out, i);
                     let when: Vec<String> = r.when.iter().map(val).collect();
-                    let send = r.send.as_ref().map(|v| format!(" send \"{}\"", val(v))).unwrap_or_default();
+                    let send = r.send.as_ref().or_else(|| n.out_port(&r.out).and_then(|p| p.value.as_ref())).map(|v| format!(" send \"{}\"", val(v))).unwrap_or_default();
                     parts.push(format!("if {}:{send} → {}", when.join("/"), to.join(", ")));
                 }
                 let e = targets(n, "else", i);
@@ -86,13 +91,20 @@ pub fn steps(w: &Workflow) -> String {
             }
         }
         let next = if parts.is_empty() { "end".to_string() } else { parts.join("; ") };
-        out += &format!("{}. {} ⇒ {}\n", i + 1, label(n), next);
+        out += &format!("{}. {} ⇒ {}\n", i + 1, label(w, n), next);
     }
     let unreached: Vec<&Node> = w.nodes.iter().filter(|n| !order.contains_key(n.id.as_str())).collect();
+    if !w.frames.is_empty() {
+        out += "Frames:\n";
+        for f in &w.frames {
+            let note = if f.note.is_empty() { String::new() } else { format!(" ({})", f.note) };
+            out += &format!("- {}{note}: {}\n", f.name, f.nodes.join(", "));
+        }
+    }
     if !unreached.is_empty() {
         out += "Unreached:\n";
         for n in unreached {
-            out += &format!("- {}\n", label(n));
+            out += &format!("- {}\n", label(w, n));
         }
     }
     out
