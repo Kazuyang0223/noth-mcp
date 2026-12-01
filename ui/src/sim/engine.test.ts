@@ -247,4 +247,52 @@ describe("sim engine", () => {
     expect(s.t).toBeGreaterThan(EDGE_MS + TASK_MS);
     expect(idle(s)).toBe(true);
   });
+
+  it("gate holds the latest value and releases it on ON", () => {
+    // n1 sends "a" then n2 sends "b" into the gate; n3 (ON) opens it; the task gets "b"
+    const w = wf(["run", "run", "run", "gate", "task"], [["n1.o1", "n4.i1"], ["n2.o1", "n4.i1"], ["n3.o1", "n4.on"], ["n4.o1", "n5.i1"]], {
+      n1: { value: "a" }, n2: { value: "b" }, n3: { out: [{ id: "o1", type: "bool" }] },
+    });
+    let s = run(fire(fire(init(w), w, "n1", rng0), w, "n2", rng0), w, EDGE_MS * 3);
+    expect(st(s, "n5")).toBe("idle");
+    s = run(fire(s, w, "n3", rng0), w, EDGE_MS * 2 + 100);
+    expect(st(s, "n5")).toBe("run");
+    expect(s.nodes.n5.input).toBe("b");
+  });
+
+  it("gate output on an ON/OFF edge sends ON", () => {
+    const w = wf(["run", "run", "gate", "memory"], [["n1.o1", "n3.i1"], ["n2.o1", "n3.on"], ["n3.o1", "n4.i1"]], {
+      n1: { value: "hello" }, n2: { out: [{ id: "o1", type: "bool" }] },
+    });
+    let s = run(fire(init(w), w, "n1", rng0), w, EDGE_MS + 100);
+    s = run(fire(s, w, "n2", rng0), w, EDGE_MS * 2 + 100);
+    expect(s.nodes.n4.mem).toBe(true);
+  });
+
+  it("to-value sends its value on ON", () => {
+    const w = wf(["run", "emit", "task"], [["n1.o1", "n2.i1"], ["n2.o1", "n3.i1"]], {
+      n1: { out: [{ id: "o1", type: "bool" }] }, n2: { value: "fluffy" },
+    });
+    const s = run(fire(init(w), w, "n1", rng0), w, EDGE_MS * 2 + 100);
+    expect(st(s, "n3")).toBe("run");
+    expect(s.nodes.n3.input).toBe("fluffy");
+  });
+
+  it("a signal value counts as ON in logic, OFF values as OFF", () => {
+    const make = (v: string) => wf(["run", "run", "memory", "and", "memory"], [["n2.o1", "n3.i1"], ["n3.o1", "n4.i1"], ["n1.o1", "n4.i2"], ["n4.o1", "n5.i1"]], {
+      n1: { value: v }, n2: { out: [{ id: "o1", type: "bool" }] },
+    });
+    for (const [v, want] of [["go", true], ["OFF", false]] as const) {
+      const w = make(v);
+      let s = run(fire(init(w), w, "n2", rng0), w, EDGE_MS * 3); // memory n3 ON (level)
+      s = run(fire(s, w, "n1", rng0), w, EDGE_MS * 3);
+      expect(s.nodes.n5.mem, v).toBe(want);
+    }
+  });
+
+  it("not accepts a signal input", () => {
+    const w = wf(["run", "not"], [["n1.o1", "n2.i1"]], { n1: { value: "OFF" } });
+    const s = run(fire(init(w), w, "n1", rng0), w, EDGE_MS + 100);
+    expect(s.nodes.n2.on).toBe(true);
+  });
 });

@@ -17,6 +17,8 @@ pub enum Kind {
     Nor,
     Nand,
     Xnor,
+    Gate,
+    Emit,
     Pulse,
     Memory,
     Run,
@@ -35,13 +37,15 @@ impl Kind {
             Kind::Nor => "nor",
             Kind::Nand => "nand",
             Kind::Xnor => "xnor",
+            Kind::Gate => "gate",
+            Kind::Emit => "emit",
             Kind::Pulse => "pulse",
             Kind::Memory => "memory",
             Kind::Run => "run",
             Kind::Stop => "stop",
         }
     }
-    /// and/or take either sig or bool edges (never both); their `any` ports follow the edges.
+    /// and/or: with only signal inputs they join (wait for all / any); otherwise they are logic gates.
     pub fn is_join(self) -> bool {
         matches!(self, Kind::And | Kind::Or)
     }

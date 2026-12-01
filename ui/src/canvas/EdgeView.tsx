@@ -78,7 +78,7 @@ export const EdgeView = memo(function EdgeView({ id, sourceX, sourceY, targetX, 
   const len = ref.current?.getTotalLength() ?? 0;
   return (
     <g className={`nedge${selected ? " selected" : ""}`} onContextMenu={(x) => x.preventDefault()}>
-      <path d={d} className="nedge-hit" onPointerDown={(x) => onDown(x)} />
+      <path d={d} className="nedge-hit nopan" onPointerDown={(x) => onDown(x)} />
       <path ref={ref} d={d} className="nedge-line" stroke={color} strokeDasharray={e.type === "bool" ? "6 5" : undefined} />
       {len > 0 && mine.map((f) => {
         const k = Math.max(0, Math.min(1, (now - f.t0) / (f.t1 - f.t0)));
@@ -86,7 +86,7 @@ export const EdgeView = memo(function EdgeView({ id, sourceX, sourceY, targetX, 
         return <circle key={f.id} cx={p.x} cy={p.y} r={f.pulse ? 5 : 4.5} className="signal" fill={color} style={{ color }} />;
       })}
       {via.map((p, i) => (
-        <circle key={i} cx={p[0]} cy={p[1]} r={5} className="via" stroke={color}
+        <circle key={i} cx={p[0]} cy={p[1]} r={5} className="via nopan" stroke={color}
           onPointerDown={(x) => onDown(x, i)}
           onDoubleClick={(x) => { x.stopPropagation(); useDoc.getState().edit((w) => patchEdge(w, id, { via: (e.via ?? []).filter((_, j) => j !== i) })); }} />
       ))}

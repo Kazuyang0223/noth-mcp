@@ -6,8 +6,10 @@ signal on: every output if mode is \"all\" (default); with mode \"match\", only 
 list matches your result. An output's \"value\" is what it sends (otherwise pass on what you received). \
 A task whose \"enable\" input was turned OFF is skipped. Its \"done\" output sends ON when it finishes. \
 \"decision\": route the received value by \"rules\" (when -> out port, send value); no match -> the \"else\" port. \
-\"and\" waits until every input has arrived; \"or\" continues on any input. \
-not/xor/nor/nand/xnor are logic on ON/OFF signals. \"pulse\" turns any value into one ON. \
+With only signal inputs, \"and\" waits until every input has arrived and \"or\" continues on any input. \
+With any ON/OFF input, and/or (like not/xor/nor/nand/xnor) are logic gates; an arriving value counts as ON \
+(OFF/false/0/empty count as OFF). \"gate\" holds the latest value it received and passes it on when its \"on\" \
+input gets ON. \"emit\" sends its \"value\" when it gets ON. \"pulse\" turns any value into one ON. \
 \"memory\" flips between ON and OFF on each ON it receives and holds it. \"stop\" ends the workflow. \
 Values match ignoring case; ON = true, OFF = false. Loops are allowed. \
 \"pos\", \"color\" and \"via\" are only for display; ignore them.";

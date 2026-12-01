@@ -18,7 +18,7 @@ edges and nodes lighting up, so you can check the logic before an AI uses it. It
 
 ## 1. Install
 
-Run `installer/NOTH_0.2.0_x64-setup.exe` (Windows x64). It installs for the current user, without admin rights,
+Run `installer/NOTH_0.2.1_x64-setup.exe` (Windows x64). It installs for the current user, without admin rights,
 into `%LOCALAPPDATA%\NOTH\`:
 
 - `NOTH.exe`: the editor
@@ -47,7 +47,8 @@ The ready-made Claude Code agent `agents/noth-workflow.md` builds and edits work
 |---|---|
 | Add a node | Drag it from the palette on the left |
 | Connect | Drag from an output port (right) to an input port (left). Ports that cannot connect refuse the edge |
-| Select | Click. Use Shift-drag for a box selection, Ctrl-click to add to the selection |
+| Select | Click, or **left-drag on empty space** for a box selection. Ctrl-click adds to the selection. Pan with right- or middle-drag, zoom with the wheel |
+| Copy / paste | **Ctrl+C** copies the selected nodes (with the edges between them). **Ctrl+V** pastes them at the mouse |
 | Delete | **Delete** / **Backspace**, or right-click → Delete. A node's edges are deleted with it |
 | Add a port | **＋ in** / **out ＋** at the bottom of a node (where the node kind allows it) |
 | Remove a port | Right-click the port → Remove port, or use ✕ in the panel |
@@ -66,9 +67,11 @@ The ready-made Claude Code agent `agents/noth-workflow.md` builds and edits work
 | | Outputs: **Match** | Each output has a **when** list (for example `ok, yes`). Only outputs whose list matches the received value fire. An output's **send** value replaces the value that is passed on |
 | | `enable` | ON enables the task and OFF disables it (shown grey; signals that arrive are dropped). When unconnected, the task is always enabled |
 | | `done` | Sends one ON when the task finishes |
-| **Decision** ◇ | in; outputs + `else` | A router. Each rule is *when the input is one of [values] → send to output X (optionally sending a different value)*. There is no limit on rules. Every matching rule fires. With no match, the value goes to `else` |
-| **AND / OR** | 2+ inputs (add more), 1 output | Work with Signal edges *or* ON/OFF edges. The first edge decides which, and the two can never mix. With Signal edges, AND fires once every input has arrived, and OR passes each arrival on. With ON/OFF edges they work as logic gates |
-| **NOT / XOR / NOR / NAND / XNOR** | ON/OFF only | Logic gates |
+| **Decision** ◇ | in; `else` + outputs | A router. Each rule is *when the input is one of [input values] → send to output X (optionally a different value sent)*. There is no limit on rules. Every matching rule fires. With no match, the value goes to `else`. The node draws each route as an arrow: input values → value sent, with `else` on top |
+| **AND / OR** | 2+ inputs (add more), 1 output | With only Signal inputs, AND fires once every input has arrived and OR passes each arrival on. As soon as any input is ON/OFF, they are logic gates (signal and ON/OFF inputs may be mixed) |
+| **NOT / XOR / NOR / NAND / XNOR** | Signal or ON/OFF in, ON/OFF out | Logic gates. An arriving value counts as a momentary ON; OFF / false / 0 / empty count as OFF |
+| **Gate** ⧖ | in (any), `open` (ON/OFF); out | Holds the latest value it receives (shown orange) and passes it on when `open` gets ON |
+| **To value** ◉ | ON/OFF in, Signal out | Sends its value each time an ON arrives (the reverse of To ON) |
 | **To ON** ⌁ | Signal in, ON/OFF out | Turns any value into a single ON pulse |
 | **Memory** ◫ | ON/OFF in and out | Each ON flips it between ON and OFF, and it holds the result. Use it to remember a state |
 | **Stop** ■ | in (any) | Ends and resets the simulation. Click ■ to stop by hand |
@@ -162,7 +165,7 @@ AIはファイルを直接読むか、同梱のMCPサーバー経由で読み、
 
 ## 1. インストール
 
-`installer/NOTH_0.2.0_x64-setup.exe` を実行します。管理者権限は要りません。`%LOCALAPPDATA%\NOTH\` に次の2つが入ります。
+`installer/NOTH_0.2.1_x64-setup.exe` を実行します。管理者権限は要りません。`%LOCALAPPDATA%\NOTH\` に次の2つが入ります。
 
 - `NOTH.exe`：エディタ本体
 - `noth-mcp.exe`：AIクライアントが起動するMCPサーバー
@@ -188,7 +191,8 @@ Claude Code用のエージェント `agents/noth-workflow.md` を使うと、ワ
 |---|---|
 | ノードを追加 | 左のパレットからドラッグ |
 | 接続 | 出力ポート（右）から入力ポート（左）へドラッグします。つなげない組み合わせは受け付けません |
-| 選択 | クリック。Shift+ドラッグで範囲選択、Ctrl+クリックで追加選択 |
+| 選択 | クリック、または**何もない所を左ドラッグ**で範囲選択。Ctrl+クリックで追加選択。画面の移動は右／中ドラッグ |
+| コピー／貼り付け | **Ctrl+C** で選択中のノード（間のエッジも）をコピー、**Ctrl+V** でマウスの位置に貼り付け |
 | 削除 | **Delete**／**Backspace**、または右クリック→削除。ノードを消すと、つながったエッジも消えます |
 | ポートを追加 | ノード下部の **＋ 入力**／**出力 ＋**（ノードの種類によります） |
 | ポートを削除 | ポートを右クリック→ポートを削除、またはパネルの ✕ |
@@ -207,9 +211,11 @@ Claude Code用のエージェント `agents/noth-workflow.md` を使うと、ワ
 | 　出力 **条件一致** | 各出力の**条件**（例：`ok, yes`）が、受けた値に合う出力だけへ送ります。**送る値**を設定すると、その値を送ります |
 | 　`有効化` | ONで有効、OFFで無効になります（灰色になり、届いた信号は捨てます）。未接続なら常に有効です |
 | 　`完了` | 終了時にONを1回送ります |
-| **ディシジョン** ◇ | ルーター。「入力が [値…] のどれか → 出力Xへ送る（送る値の指定も可）」というルールを無制限に設定できます。合うルールはすべて実行されます。どれにも合わなければ「それ以外」へ送ります |
-| **AND / OR** | 信号エッジ用にもON/OFFエッジ用にもなります。最初につないだエッジで決まり、混在はできません。信号の場合、ANDは全入力がそろうと1回発火し、ORは届いた信号をそのまま通します |
-| **NOT / XOR / NOR / NAND / XNOR** | ON/OFF専用の論理ゲート |
+| **ディシジョン** ◇ | ルーター。「入力の値が [値…] のどれか → 出力Xへ（出力する値の指定も可）」というルールを無制限に設定できます。ノード内に「入力の値 → 出力する値」が矢印で表示され、「それ以外」が一番上に来ます |
+| **AND / OR** | 入力がすべて信号なら、ANDは全入力がそろうと1回発火し、ORは届いた信号をそのまま通します。ON/OFFの入力が1つでもあれば論理ゲートになります（信号とON/OFFは混在可） |
+| **NOT / XOR / NOR / NAND / XNOR** | 論理ゲート。信号もON/OFFも入力できます。値が届いたらON（OFF / false / 0 / 空 はOFF） |
+| **ゲート** ⧖ | 届いた最新の値をためておき（オレンジ表示）、「開く」入力にONが来たときに出力します |
+| **入力化** ◉ | ONが届くたびに、設定した値を出力します（ON化の逆） |
 | **ON化** ⌁ | どんな値もONパルス1回に変換します |
 | **メモリ** ◫ | ONを受けるたびにON/OFFを切り替え、その状態を保持します |
 | **停止** ■ | シミュレーションを終了し、初期化します（■を押しても止まります） |

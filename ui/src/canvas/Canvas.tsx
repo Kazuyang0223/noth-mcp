@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ReactFlow, Controls, MiniMap, applyEdgeChanges, applyNodeChanges, useReactFlow,
+  ReactFlow, Controls, MiniMap, SelectionMode, applyEdgeChanges, applyNodeChanges, useReactFlow,
   type Connection, type EdgeChange, type NodeChange, type OnSelectionChangeParams,
 } from "@xyflow/react";
-import { connect, patchNode, removeItems, useDoc } from "../model/doc";
-import { isJoin } from "../model/kinds";
-import { canConnect, resolved } from "../model/rules";
+import { connect, copyItems, pasteItems, patchNode, removeItems, useDoc, type Clip } from "../model/doc";
+import { canConnect } from "../model/rules";
 import type { Workflow } from "../model/types";
 import { useStore, useT } from "../store";
 import { Menu } from "../ui/Menu";
@@ -23,7 +22,7 @@ function toNodes(wf: Workflow, prev: CardNode[], touched: Set<string>): CardNode
     type: "noth",
     position: { x: n.pos?.[0] ?? 0, y: n.pos?.[1] ?? 0 },
     selected: sel.has(n.id),
-    data: { n, join: isJoin(n.kind) ? resolved(wf, n.id) : undefined, touched: touched.has(n.id) },
+    data: { n, touched: touched.has(n.id) },
   }));
 }
 
@@ -40,6 +39,9 @@ function toEdges(wf: Workflow, prev: FlowEdge[]): FlowEdge[] {
     data: { e },
   }));
 }
+
+/** Copied nodes (in-app clipboard). */
+let clip: Clip | null = null;
 
 const typing = (el: EventTarget | null) => {
   const tag = (el as HTMLElement | null)?.tagName;
@@ -60,10 +62,20 @@ export function Canvas() {
   const [nodes, setNodes] = useState<CardNode[]>([]);
   const [edges, setEdges] = useState<FlowEdge[]>([]);
   const [touched, setTouched] = useState<Set<string>>(new Set());
-  const { fitView } = useReactFlow();
+  const { fitView, screenToFlowPosition } = useReactFlow();
+  const mouse = useRef<{ x: number; y: number } | null>(null);
+  const pendingSel = useRef<string[] | null>(null);
   const fitted = useRef("");
 
-  useEffect(() => { setNodes((p) => toNodes(wf, p, touched)); setEdges((p) => toEdges(wf, p)); }, [wf, touched]);
+  useEffect(() => {
+    const sel = pendingSel.current;
+    pendingSel.current = null;
+    setNodes((p) => {
+      const ns = toNodes(wf, p, touched);
+      return sel ? ns.map((n) => ({ ...n, selected: sel.includes(n.id) })) : ns;
+    });
+    setEdges((p) => toEdges(wf, p));
+  }, [wf, touched]);
 
   // Fit once per opened file.
   useEffect(() => {
@@ -84,6 +96,22 @@ export function Canvas() {
     const key = (e: KeyboardEvent) => {
       if (typing(e.target)) return;
       const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === "c") {
+        const ns = useStore.getState().sel.nodes;
+        if (ns.length) { e.preventDefault(); clip = copyItems(useDoc.getState().wf, ns); }
+        return;
+      }
+      if (mod && e.key.toLowerCase() === "v" && clip) {
+        e.preventDefault();
+        const box = document.querySelector(".canvas")?.getBoundingClientRect();
+        const m = mouse.current ?? (box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : { x: 0, y: 0 });
+        const p = screenToFlowPosition(m);
+        const c = clip;
+        let pasted: string[] = [];
+        edit((w) => { const r = pasteItems(w, c, [p.x, p.y]); pasted = r.ids; return r.wf; });
+        pendingSel.current = pasted; // selected when the nodes are rebuilt from the document
+        return;
+      }
       if (e.key === "Delete" || e.key === "Backspace") {
         const { nodes: ns, edges: es } = useStore.getState().sel;
         if (ns.length || es.length) { e.preventDefault(); edit((w) => removeItems(w, [...es, ...ns])); }
@@ -92,7 +120,7 @@ export function Canvas() {
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [edit]);
+  }, [edit, screenToFlowPosition]);
 
   const onNodesChange = useCallback((ch: NodeChange<CardNode>[]) => {
     setNodes((ns) => applyNodeChanges(ch.filter((c) => c.type !== "remove"), ns));
@@ -120,7 +148,9 @@ export function Canvas() {
   }, [edit, toast]);
 
   return (
-    <div className={`canvas${anim ? " anim" : ""}`} onContextMenu={(e) => e.preventDefault()}>
+    <div className={`canvas${anim ? " anim" : ""}`} onContextMenu={(e) => e.preventDefault()}
+      onPointerMove={(e) => { mouse.current = { x: e.clientX, y: e.clientY }; }}
+      onPointerLeave={() => { mouse.current = null; }}>
       <ReactFlow
         nodes={nodes}
         edges={edges}
@@ -144,7 +174,9 @@ export function Canvas() {
           openMenu({ x: e.clientX, y: e.clientY, items: [{ label: t("node.delete"), onClick: () => edit((w) => removeItems(w, [n.id])) }] });
         }}
         deleteKeyCode={null}
-        selectionKeyCode="Shift"
+        selectionOnDrag
+        panOnDrag={[1, 2]}
+        selectionMode={SelectionMode.Partial}
         multiSelectionKeyCode="Control"
         minZoom={0.15}
         maxZoom={2}

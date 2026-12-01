@@ -145,14 +145,15 @@ function NodeFields({ n }: { n: WNode }) {
         <Row label={t("detail.rules")}>
           <div className="ports">
             <div className="hint">{t("detail.rulesHint")}</div>
+            <div className="port-row rule-head"><span>{t("detail.inValue")}</span><span>{t("detail.toPort")}</span><span>{t("detail.outValue")}</span><span /></div>
             {rules.map((r, i) => (
               <div className="port-row" key={i}>
-                <Field key={`${n.id}:r${i}:when`} value={joinList(r.when)} placeholder={t("detail.when")}
+                <Field key={`${n.id}:r${i}:when`} value={joinList(r.when)} placeholder={t("detail.inValue")}
                   onCommit={(v) => setRule(i, { when: splitList(v) })} />
                 <select className="input" style={{ width: 90 }} value={r.out} onChange={(e) => setRule(i, { out: e.target.value })}>
                   {sigOuts.filter((p) => p.id !== "else").map((p) => <option key={p.id} value={p.id}>{p.id}</option>)}
                 </select>
-                <Field key={`${n.id}:r${i}:send`} value={r.send === undefined ? "" : showVal(r.send)} placeholder={t("detail.sendHint")}
+                <Field key={`${n.id}:r${i}:send`} value={r.send === undefined ? "" : showVal(r.send)} placeholder={t("detail.outValueHint")}
                   onCommit={(v) => setRule(i, { send: optVal(v) })} />
                 <button className="icon-btn" onClick={() => patch({ rules: rules.filter((_, j) => j !== i) })}>✕</button>
               </div>
@@ -163,6 +164,14 @@ function NodeFields({ n }: { n: WNode }) {
               <button className="btn" onClick={() => edit((w) => addPort(w, n.id, "out"))}>＋ {t("port.addOut")}</button>
             </div>
           </div>
+        </Row>
+      )}
+
+      {n.kind === "emit" && (
+        <Row label={t("detail.emitValue")}>
+          <Field key={`${n.id}:value`} value={n.value === undefined ? "" : showVal(n.value)} placeholder="ON"
+            onCommit={(v) => patch({ value: optVal(v) })} />
+          <div className="hint" style={{ marginTop: 4 }}>{t("detail.emitHint")}</div>
         </Row>
       )}
 

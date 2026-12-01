@@ -84,5 +84,15 @@
   "common.cancel": "Cancel",
   "common.yes": "Yes",
   "common.no": "No",
-  "common.close": "Close"
+  "common.close": "Close",
+  "kind.gate": "Gate",
+  "kind.emit": "To value",
+  "port.open": "open (ON)",
+  "dec.pass": "as received",
+  "detail.inValue": "input value(s)",
+  "detail.toPort": "output",
+  "detail.outValue": "value sent",
+  "detail.outValueHint": "value sent (empty = as received)",
+  "detail.emitValue": "Value",
+  "detail.emitHint": "Sent each time an ON arrives."
 }
