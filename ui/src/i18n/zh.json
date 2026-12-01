@@ -79,6 +79,7 @@
   "mcp.copy": "复制",
   "mcp.copied": "已复制",
   "toast.saved": "已保存。",
+  "toast.saveBusy": "文件仍在被修改（AI 正在写入）。请稍后再保存。",
   "confirm.unsaved": "是否保存对“{name}”的更改？",
   "common.cancel": "取消",
   "common.yes": "是",

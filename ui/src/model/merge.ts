@@ -1,5 +1,6 @@
 // Three-way merge of the user's unsaved workflow with the file the AI just wrote. AI wins conflicts.
 import { nextId } from "./kinds";
+import { canConnect } from "./rules";
 import type { WEdge, WNode, Workflow } from "./types";
 
 export function eq(a: unknown, b: unknown): boolean {
@@ -67,17 +68,17 @@ export function merge3(base: Workflow, mine: Workflow, theirs: Workflow): Workfl
     const id = nextId("e", [...edges.out.map((x) => x.id), ...mine.edges.map((x) => x.id)]);
     edges.out.push({ ...e, id });
   }
-  // Drop edges whose endpoints are gone (e.g. the AI deleted a node the user had wired) and duplicates.
-  const live = new Map(nodes.out.map((n) => [n.id, n]));
-  const seen = new Set<string>();
-  const kept = edges.out.filter((e) => {
-    const f = live.get(e.from[0]), t = live.get(e.to[0]);
-    if (!f?.out?.some((p) => p.id === e.from[1]) || !t?.in?.some((p) => p.id === e.to[1])) return false;
-    const key = `${e.from.join(".")}>${e.to.join(".")}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+  // Keep only edges that are still valid against the merged nodes, adding the AI's first: this drops edges whose
+  // endpoints are gone, duplicates, and user edges that now break a type rule (so the result can always be saved).
+  const theirIds = new Set(theirs.edges.map((e) => e.id));
+  const ordered = [...edges.out.filter((e) => theirIds.has(e.id)), ...edges.out.filter((e) => !theirIds.has(e.id))];
+  const kept: WEdge[] = [];
+  for (const e of ordered) {
+    const c = canConnect({ noth: 2, name: "", nodes: nodes.out, edges: kept }, e.from, e.to);
+    if (c.ok) kept.push({ ...e, type: c.type });
+  }
+  const rank = new Map(edges.out.map((e, i) => [e.id, i]));
+  kept.sort((a, b) => rank.get(a.id)! - rank.get(b.id)!);
   const out: Workflow = { noth: 2, name: eq(theirs.name, base.name) ? mine.name : theirs.name, nodes: nodes.out, edges: kept };
   if (theirs.howToFollow) out.howToFollow = theirs.howToFollow;
   return out;

@@ -52,7 +52,10 @@ export const useStore = create<S>((set, get) => ({
   },
   setSel: (sel) => set({ sel }),
   openMenu: (menu) => set({ menu }),
-  confirm: (text) => new Promise<Answer>((resolve) => set({ ask: { text, resolve: (a) => { set({ ask: null }); resolve(a); } } })),
+  confirm: (text) => {
+    get().ask?.resolve("cancel"); // a newer prompt cancels an older one instead of leaving it hanging
+    return new Promise<Answer>((resolve) => set({ ask: { text, resolve: (a) => { set({ ask: null }); resolve(a); } } }));
+  },
   toast: (text, err) => {
     const id = ++toastId;
     set({ toasts: [...get().toasts, { id, text, err }] });

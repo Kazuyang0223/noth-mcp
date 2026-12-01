@@ -237,4 +237,14 @@ describe("sim engine", () => {
     s = advance(s, w, EDGE_MS / 4 + 10, 4, rng0);
     expect(st(s, "n2")).toBe("run");
   });
+
+  it("deleting a running task does not hang", () => {
+    const w = wf(["run", "task"], [["n1.o1", "n2.i1"]]);
+    let s = run(fire(init(w), w, "n1", rng0), w, EDGE_MS + 100);
+    expect(st(s, "n2")).toBe("run");
+    const gone: Workflow = { ...w, nodes: w.nodes.filter((n) => n.id !== "n2"), edges: [] };
+    s = advance(s, gone, TASK_MS * 2, 1, rng0);
+    expect(s.t).toBeGreaterThan(EDGE_MS + TASK_MS);
+    expect(idle(s)).toBe(true);
+  });
 });

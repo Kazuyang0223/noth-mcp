@@ -79,6 +79,7 @@
   "mcp.copy": "Copy",
   "mcp.copied": "Copied",
   "toast.saved": "Saved.",
+  "toast.saveBusy": "The file keeps changing (the AI is writing). Try saving again in a moment.",
   "confirm.unsaved": "Save changes to “{name}”?",
   "common.cancel": "Cancel",
   "common.yes": "Yes",

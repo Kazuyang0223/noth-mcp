@@ -1,6 +1,6 @@
 //! Tauri commands: open/save workflow files. Validation and writing live in noth-core.
 use crate::watcher::FileWatch;
-use noth_core::file::{self, is_untitled, load, new_untitled, save, set_current, state};
+use noth_core::file::{self, is_untitled, load, new_untitled, save, save_checked, set_current, state, Saved};
 use noth_core::model::Workflow;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -63,11 +63,29 @@ pub async fn wf_open(h: State<'_, Home>, fw: State<'_, FileWatch>, path: String)
     opened(&h.0, &fw, Path::new(&path))
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SaveRes {
+    Saved(Workflow),
+    /// The file changed on disk (the AI wrote it) since the app last saw it: nothing was written.
+    /// The UI merges this version in and saves again.
+    Conflict(Workflow),
+}
+
 #[tauri::command]
-pub async fn wf_save(fw: State<'_, FileWatch>, path: String, mut wf: Workflow) -> R<Workflow> {
-    let text = save(Path::new(&path), &mut wf).map_err(e)?;
-    fw.wrote(text);
-    Ok(wf)
+pub async fn wf_save(fw: State<'_, FileWatch>, path: String, mut wf: Workflow) -> R<SaveRes> {
+    let expected = fw.cur.lock().unwrap().last.clone();
+    match save_checked(Path::new(&path), &mut wf, &expected).map_err(e)? {
+        Saved::Ok(text) => {
+            fw.wrote(text);
+            Ok(SaveRes::Saved(wf))
+        }
+        Saved::Conflict(disk) => {
+            let theirs = noth_core::validate::parse(&disk).map_err(e)?;
+            fw.wrote(disk);
+            Ok(SaveRes::Conflict(theirs))
+        }
+    }
 }
 
 #[tauri::command]

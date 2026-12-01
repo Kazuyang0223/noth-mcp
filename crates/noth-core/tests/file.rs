@@ -63,3 +63,23 @@ fn mutate_is_atomic_under_concurrency() {
     }
     assert_eq!(load(&p).unwrap().nodes.len(), 100);
 }
+
+#[test]
+fn save_checked_refuses_when_disk_changed() {
+    use noth_core::file::{save_checked, Saved};
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("s.json");
+    let mut w = Workflow::empty("s");
+    let first = save(&p, &mut w).unwrap();
+    // someone else (the AI) writes
+    let r: PutReq = serde_json::from_value(json!({"nodes":[{"title":"ai"}]})).unwrap();
+    mutate(&p, |w| put(w, r)).unwrap();
+    let mut mine = Workflow::empty("s");
+    match save_checked(&p, &mut mine, &first).unwrap() {
+        Saved::Conflict(disk) => assert!(disk.contains("\"ai\"")),
+        Saved::Ok(_) => panic!("overwrote the AI change"),
+    }
+    assert_eq!(load(&p).unwrap().nodes.len(), 1);
+    let now = std::fs::read_to_string(&p).unwrap();
+    assert!(matches!(save_checked(&p, &mut mine, &now).unwrap(), Saved::Ok(_)));
+}

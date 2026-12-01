@@ -3,7 +3,7 @@ import { ReactFlowProvider } from "@xyflow/react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { onFileChanged } from "./api";
 import { Canvas } from "./canvas/Canvas";
-import { boot, confirmLeave, externalChange, newFile, openFile, save, saveAs } from "./file";
+import { boot, externalChange, leaveForClose, newFile, openFile, save, saveAs } from "./file";
 import { useDoc } from "./model/doc";
 import { Detail } from "./panels/Detail";
 import { McpSetup, Settings } from "./panels/Settings";
@@ -31,7 +31,7 @@ export function App() {
       if (closing) return;
       closing = true;
       try {
-        if (await confirmLeave()) await win.destroy();
+        if (await leaveForClose()) await win.destroy();
       } finally {
         closing = false;
       }

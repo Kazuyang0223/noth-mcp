@@ -85,3 +85,21 @@ fn del_unknown_is_error_and_noop() {
     assert!(del(&mut w, &["n2".into(), "zz".into()]).is_err());
     assert_eq!(w, before);
 }
+
+#[test]
+fn del_node_with_its_edge_listed_succeeds() {
+    let mut w = chain();
+    let removed = del(&mut w, &["n2".into(), "e1".into(), "n2".into()]).unwrap();
+    assert!(w.node("n2").is_none());
+    assert!(w.edges.is_empty());
+    assert!(removed.contains(&"e1".to_string()));
+}
+
+#[test]
+fn put_refless_new_node_keeps_after_and_placement() {
+    let mut w = chain();
+    put(&mut w, req(json!({"nodes":[{"title":"X","after":["n3"]}]}))).unwrap();
+    let x = w.nodes.iter().find(|n| n.title == "X").unwrap().clone();
+    assert!(w.edges.iter().any(|e| e.from.0 == "n3" && e.to.0 == x.id), "after edge missing");
+    assert!(x.pos[0] > w.node("n3").unwrap().pos[0], "not placed");
+}

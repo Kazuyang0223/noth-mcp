@@ -218,7 +218,7 @@ export function Detail() {
   return (
     <div ref={drag.ref} className={`sheet${drag.pos ? " moved" : ""}`}
       style={drag.pos ? { left: drag.pos.x, top: drag.pos.y } : undefined}
-      onKeyDown={(e) => e.stopPropagation()}>
+      onKeyDown={(e) => { if (!(e.ctrlKey || e.metaKey)) e.stopPropagation(); }}>
       <header className="drag" onPointerDown={drag.onPointerDown} onDoubleClick={drag.reset} title={t("detail.dragHint")}>
         <span className="badge">{n ? n.id : edgeId}</span>
         <span className="badge">{n ? t(`kind.${n.kind}`) : t("detail.edge")}</span>

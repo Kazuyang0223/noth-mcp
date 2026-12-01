@@ -64,6 +64,14 @@ class Run {
         Object.entries(s.nodes).map(([k, v]) => [k, { ...v, latch: { ...v.latch }, got: { ...v.got } }]),
       ),
     };
+    // The workflow may have changed while running: forget deleted nodes, and drop "running" on non-tasks
+    // (a node id can be reused by a different kind after a merge).
+    const live = new Map(wf.nodes.map((n) => [n.id, n]));
+    for (const id of Object.keys(this.s.nodes)) {
+      const n = live.get(id);
+      if (!n) delete this.s.nodes[id];
+      else if (n.kind !== "task" && this.s.nodes[id].status === "run") this.s.nodes[id] = { ...this.s.nodes[id], status: "idle", until: undefined };
+    }
     for (const n of wf.nodes) this.s.nodes[n.id] ??= fresh(); // nodes added while running
   }
   node(id: string) { return this.wf.nodes.find((n) => n.id === id); }
@@ -237,7 +245,10 @@ class Run {
   nextDue(): number | undefined {
     let t: number | undefined;
     for (const f of this.s.flights) if (t === undefined || f.t1 < t) t = f.t1;
-    for (const st of Object.values(this.s.nodes)) if (st.status === "run" && st.until !== undefined && (t === undefined || st.until < t)) t = st.until;
+    for (const n of this.wf.nodes) {
+      const st = this.s.nodes[n.id];
+      if (n.kind === "task" && st?.status === "run" && st.until !== undefined && (t === undefined || st.until < t)) t = st.until;
+    }
     return t;
   }
 }
@@ -261,8 +272,9 @@ export function advance(s: SimState, wf: Workflow, dtMs: number, speed: number, 
   if (s.halted) return s;
   const r = new Run(s, wf, rng);
   const target = s.t + dtMs * speed;
-  for (;;) {
+  for (let guard = 0; ; guard++) {
     const t = r.nextDue();
+    if (guard > 100_000) { r.s.halted = "cap"; return r.s; }
     if (t === undefined || t > target) break;
     r.step(t);
     if (r.s.halted || r.s.stopped) return r.s;

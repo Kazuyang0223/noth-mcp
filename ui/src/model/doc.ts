@@ -98,7 +98,8 @@ interface Doc {
   edit: (fn: (wf: Workflow) => Workflow) => void;
   undo: () => void;
   redo: () => void;
-  saved: (wf: Workflow) => void;
+  /** A save finished: `sent` is what was sent, `wf` what was written (with howToFollow). */
+  saved: (sent: Workflow, wf: Workflow) => void;
   external: (theirs: Workflow) => void;
 }
 
@@ -133,7 +134,11 @@ export const useDoc = create<Doc>((set, get) => ({
     if (!next) return;
     set({ wf: next, past: [...past, wf], future: future.slice(1), dirty: isDirty(next, base) });
   },
-  saved: (wf) => set({ wf, base: wf, dirty: false }),
+  saved: (sent, wf) => {
+    // Edits made while the save was in flight stay; only the base (what is on disk) moves.
+    if (get().wf === sent) set({ wf, base: wf, dirty: false });
+    else set({ base: wf, dirty: isDirty(get().wf, wf) });
+  },
   external: (theirs) => {
     const { wf, base, aiTouched } = get();
     const merged = merge3(base, wf, theirs);

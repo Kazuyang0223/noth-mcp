@@ -57,4 +57,14 @@ describe("doc", () => {
     expect(s.dirty).toBe(true);
     expect(s.wf.nodes.map((n) => n.kind).sort()).toEqual(["memory", "run", "task"]);
   });
+
+  it("saved() keeps edits made while the save was in flight", () => {
+    useDoc.getState().edit((w) => addNode(w, "task", [0, 0]));
+    const sent = useDoc.getState().wf;
+    useDoc.getState().edit((w) => addNode(w, "memory", [0, 0]));
+    useDoc.getState().saved(sent, sent);
+    const s = useDoc.getState();
+    expect(s.wf.nodes.length).toBe(2);
+    expect(s.dirty).toBe(true);
+  });
 });

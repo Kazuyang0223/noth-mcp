@@ -99,6 +99,26 @@ pub fn save(path: &Path, w: &mut Workflow) -> Result<String> {
     write(path, w)
 }
 
+/// Result of [`save_checked`].
+#[derive(Debug)]
+pub enum Saved {
+    /// Written; the exact text on disk.
+    Ok(String),
+    /// Not written: the file changed since `expected` (e.g. the AI wrote it). The current disk text.
+    Conflict(String),
+}
+
+/// Save only if the file still holds `expected` (what the caller last loaded or wrote), checked under the lock.
+pub fn save_checked(path: &Path, w: &mut Workflow, expected: &str) -> Result<Saved> {
+    let _l = lock(path)?;
+    if let Ok(disk) = read_retry(path) {
+        if disk != expected {
+            return Ok(Saved::Conflict(disk));
+        }
+    }
+    write(path, w).map(Saved::Ok)
+}
+
 /// Lock → load → `f` → save. Nothing is written if `f` or validation fails.
 pub fn mutate<T>(path: &Path, f: impl FnOnce(&mut Workflow) -> Result<T>) -> Result<T> {
     let _l = lock(path)?;

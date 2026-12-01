@@ -81,6 +81,7 @@ pub fn put(w: &mut Workflow, r: PutReq) -> Result<Map<String, Value>> {
     let mut out = Map::new();
     let resolve = |refs: &HashMap<String, String>, s: &str| refs.get(s).cloned().unwrap_or_else(|| s.to_string());
 
+    let mut ids_in_order: Vec<String> = vec![];
     for n in &r.nodes {
         let id = match &n.id {
             Some(id) => {
@@ -102,6 +103,7 @@ pub fn put(w: &mut Workflow, r: PutReq) -> Result<Map<String, Value>> {
                 id
             }
         };
+        ids_in_order.push(id.clone());
         let node = work.node_mut(&id).unwrap();
         if let Some(v) = &n.title { node.title = v.clone(); }
         if let Some(v) = &n.do_ { node.do_ = v.clone(); }
@@ -114,9 +116,7 @@ pub fn put(w: &mut Workflow, r: PutReq) -> Result<Map<String, Value>> {
     }
 
     // Links and placement after all nodes exist, so `after` may point forward within the request.
-    for n in &r.nodes {
-        let id = match &n.id { Some(id) => id.clone(), None => resolve(&refs, n.r#ref.as_deref().unwrap_or("")) };
-        let id = if work.node(&id).is_some() { id } else { continue };
+    for (n, id) in r.nodes.iter().zip(ids_in_order) {
         for a in &n.after {
             let src = resolve(&refs, a);
             let s = work.node(&src).ok_or_else(|| NothError::NotFound(format!("after: node {a}")))?;
@@ -170,8 +170,20 @@ fn place(w: &Workflow, id: &str, src: Option<String>) -> [f64; 2] {
 /// Delete nodes, edges or ports (`"node.port"`). Attached edges go too. Returns every removed id.
 pub fn del(w: &mut Workflow, ids: &[String]) -> Result<Vec<String>> {
     let mut work = w.clone();
-    let mut removed = vec![];
+    let mut removed: Vec<String> = vec![];
+    // Every id must exist up front; ids already removed by an earlier cascade (or listed twice) are skipped.
     for id in ids {
+        let known = w.node(id).is_some()
+            || w.edges.iter().any(|e| &e.id == id)
+            || id.split_once('.').is_some_and(|(n, p)| w.node(n).is_some_and(|n| n.in_port(p).is_some() || n.out_port(p).is_some()));
+        if !known {
+            return Err(NothError::NotFound(id.clone()));
+        }
+    }
+    for id in ids {
+        if removed.contains(id) || id.split_once('.').is_some_and(|(n, _)| removed.iter().any(|r| r == n)) {
+            continue;
+        }
         if let Some(i) = work.nodes.iter().position(|n| &n.id == id) {
             work.nodes.remove(i);
             work.edges.retain(|e| {

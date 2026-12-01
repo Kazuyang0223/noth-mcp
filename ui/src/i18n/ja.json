@@ -79,6 +79,7 @@
   "mcp.copy": "コピー",
   "mcp.copied": "コピーしました",
   "toast.saved": "保存しました。",
+  "toast.saveBusy": "ファイルが更新され続けています（AIが書き込み中）。少し待ってからもう一度保存してください。",
   "confirm.unsaved": "「{name}」の変更を保存しますか？",
   "common.cancel": "キャンセル",
   "common.yes": "はい",

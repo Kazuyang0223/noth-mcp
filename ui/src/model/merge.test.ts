@@ -66,4 +66,17 @@ describe("merge3", () => {
     expect(e.id).not.toBe("e2");
     expect(m.edges.find((x) => x.id === "e2")!.from).toEqual(["n2", "o1"]);
   });
+
+  it("drops user edges that became invalid so the result can be saved", () => {
+    const b: Workflow = { noth: 2, name: "v", nodes: [
+      { id: "r", kind: "run", out: [{ id: "o1", type: "sig" }] },
+      { id: "m", kind: "memory", in: [{ id: "i1", type: "bool" }], out: [{ id: "o1", type: "bool" }] },
+      { id: "a", kind: "and", in: [{ id: "i1", type: "any" }, { id: "i2", type: "any" }], out: [{ id: "o1", type: "any" }] },
+    ], edges: [] };
+    const mine = clone(b); mine.edges.push({ id: "e1", from: ["m", "o1"], to: ["a", "i1"], type: "bool" });
+    const theirs = clone(b); theirs.edges.push({ id: "e1", from: ["r", "o1"], to: ["a", "i2"], type: "sig" });
+    const m = merge3(b, mine, theirs);
+    expect(new Set(m.edges.filter((e) => e.from[0] === "a" || e.to[0] === "a").map((e) => e.type)).size).toBe(1);
+    expect(m.edges.some((e) => e.from[0] === "r")).toBe(true);
+  });
 });
