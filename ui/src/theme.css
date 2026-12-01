@@ -284,3 +284,20 @@ h3 { margin: 0; font-size: 14px; font-weight: 600; }
 
 .empty { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); text-align: center; pointer-events: none; }
 .empty b { display: block; color: var(--text); font-size: 15px; margin-bottom: 6px; }
+
+/* ---------- v2.1: decision routes, gate ---------- */
+.node.k-decision { width: 270px; }
+.node .routes { position: relative; }
+.node .routes .fan { position: absolute; left: 0; top: 0; overflow: visible; }
+.node .routes .fan path { fill: none; stroke: var(--accent); stroke-width: 1.4; opacity: 0.8; }
+.node .routes .fan path.else { stroke: var(--muted); stroke-dasharray: 3 3; }
+.node .routes .fan marker path { fill: var(--accent); stroke: none; }
+.node .route { height: 22px; display: flex; align-items: center; gap: 6px; padding-right: 12px; font-size: 11px; }
+.node .route .when { color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 45%; }
+.node .route .when.else { color: var(--muted); font-style: italic; }
+.node .route .arrow { color: var(--accent); flex: none; }
+.node .route .send { color: var(--done); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; text-align: right; }
+.rule-head { font-size: 11px; color: var(--muted); }
+.rule-head span { flex: 1; }
+.react-flow__selection { background: rgba(155, 107, 255, 0.08); border: 1px dashed var(--accent); }
+.node.s-wait { --c: var(--ask); box-shadow: 0 0 12px rgba(255, 159, 46, 0.4); }

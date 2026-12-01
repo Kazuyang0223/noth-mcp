@@ -15,15 +15,6 @@ pub fn parse(s: &str) -> Result<Workflow> {
     Ok(w)
 }
 
-/// The type an and/or node has taken from its edges (None while nothing is connected).
-pub fn resolved(w: &Workflow, node: &str) -> Option<PType> {
-    w.edges.iter().find(|e| e.from.0 == node || e.to.0 == node).map(|e| e.ty)
-}
-
-fn effective(w: &Workflow, n: &Node, ty: PType) -> PType {
-    if ty == PType::Any && n.kind.is_join() { resolved(w, &n.id).unwrap_or(PType::Any) } else { ty }
-}
-
 fn find<'a>(w: &'a Workflow, id: &str) -> Result<&'a Node> {
     w.node(id).ok_or_else(|| NothError::NotFound(format!("node {id}")))
 }
@@ -37,8 +28,7 @@ pub fn can_connect(w: &Workflow, from: (&str, &str), to: (&str, &str)) -> Result
     if w.edges.iter().any(|e| e.from.0 == from.0 && e.from.1 == from.1 && e.to.0 == to.0 && e.to.1 == to.1) {
         return Err(bad("already connected"));
     }
-    let ft = effective(w, fnode, fp.ty);
-    let tt = effective(w, tnode, tp.ty);
+    let (ft, tt) = (fp.ty, tp.ty);
     match (ft, tt) {
         (PType::Any, PType::Any) => Ok(PType::Sig),
         (PType::Any, t) | (t, PType::Any) => Ok(t),
@@ -102,14 +92,6 @@ pub fn validate(w: &Workflow) -> Result<()> {
         for p in [fp, tp] {
             if p.ty != PType::Any && p.ty != e.ty {
                 return Err(bad(format!("edge {}: port {} is {:?} but the edge is {:?}", e.id, p.id, p.ty, e.ty).to_lowercase()));
-            }
-        }
-    }
-    for n in w.nodes.iter().filter(|n| n.kind.is_join()) {
-        let mut tys = w.edges.iter().filter(|e| e.from.0 == n.id || e.to.0 == n.id).map(|e| e.ty);
-        if let Some(first) = tys.next() {
-            if tys.any(|t| t != first) {
-                return Err(bad(format!("node {}: {} cannot mix signal and ON/OFF edges", n.id, n.kind.name())));
             }
         }
     }

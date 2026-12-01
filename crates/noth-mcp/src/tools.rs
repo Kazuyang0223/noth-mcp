@@ -15,7 +15,7 @@ pub fn list() -> Value {
           "inputSchema": obj(json!({ "op": { "enum": ["cur", "open", "new", "recent"] }, "path": s("string"), "name": s("string") }), &["op"]) },
         { "name": "get", "description": "Workflow (no display fields). id=one node+its edges. as=\"steps\": numbered reading + how to follow",
           "inputSchema": obj(json!({ "id": s("string"), "as": { "enum": ["steps"] } }), &[]) },
-        { "name": "put", "description": "Add/update. node{id|ref,kind:task|decision|and|or|not|xor|nor|nand|xnor|pulse|memory|run|stop,title,do,mode:all|match,in[],out[]{id,type:sig|bool,when[],value},rules[]{when[],out,send},value,after:[ref|id]} edge{id?,from:[node|ref,port],to:[node|ref,port],color}",
+        { "name": "put", "description": "Add/update. node{id|ref,kind:task|decision|and|or|not|xor|nor|nand|xnor|gate|emit|pulse|memory|run|stop,title,do,mode:all|match,in[],out[]{id,type:sig|bool,when[],value},rules[]{when[],out,send},value,after:[ref|id]} edge{id?,from:[node|ref,port],to:[node|ref,port],color}",
           "inputSchema": obj(json!({ "nodes": s("array"), "edges": s("array") }), &[]) },
         { "name": "del", "description": "Delete nodes, edges or ports (\"node.port\"); attached edges go too",
           "inputSchema": obj(json!({ "ids": {} }), &["ids"]) }

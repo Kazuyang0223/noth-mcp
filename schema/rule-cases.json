@@ -1,33 +1,529 @@
 {
-  "base": {
-    "noth": 2, "name": "rules",
-    "nodes": [
-      { "id": "r", "kind": "run", "out": [{ "id": "o1", "type": "sig" }] },
-      { "id": "rb", "kind": "run", "out": [{ "id": "o1", "type": "bool" }] },
-      { "id": "t1", "kind": "task", "in": [{ "id": "i1", "type": "sig" }, { "id": "en", "type": "bool" }], "out": [{ "id": "o1", "type": "sig" }, { "id": "done", "type": "bool" }] },
-      { "id": "t2", "kind": "task", "in": [{ "id": "i1", "type": "sig" }, { "id": "en", "type": "bool" }], "out": [{ "id": "o1", "type": "sig" }, { "id": "done", "type": "bool" }] },
-      { "id": "a", "kind": "and", "in": [{ "id": "i1", "type": "any" }, { "id": "i2", "type": "any" }], "out": [{ "id": "o1", "type": "any" }] },
-      { "id": "m", "kind": "memory", "in": [{ "id": "i1", "type": "bool" }], "out": [{ "id": "o1", "type": "bool" }] },
-      { "id": "s", "kind": "stop", "in": [{ "id": "i1", "type": "any" }] }
+ "base": {
+  "noth": 2,
+  "name": "rules",
+  "nodes": [
+   {
+    "id": "r",
+    "kind": "run",
+    "out": [
+     {
+      "id": "o1",
+      "type": "sig"
+     }
+    ]
+   },
+   {
+    "id": "rb",
+    "kind": "run",
+    "out": [
+     {
+      "id": "o1",
+      "type": "bool"
+     }
+    ]
+   },
+   {
+    "id": "t1",
+    "kind": "task",
+    "in": [
+     {
+      "id": "i1",
+      "type": "sig"
+     },
+     {
+      "id": "en",
+      "type": "bool"
+     }
     ],
-    "edges": []
+    "out": [
+     {
+      "id": "o1",
+      "type": "sig"
+     },
+     {
+      "id": "done",
+      "type": "bool"
+     }
+    ]
+   },
+   {
+    "id": "t2",
+    "kind": "task",
+    "in": [
+     {
+      "id": "i1",
+      "type": "sig"
+     },
+     {
+      "id": "en",
+      "type": "bool"
+     }
+    ],
+    "out": [
+     {
+      "id": "o1",
+      "type": "sig"
+     },
+     {
+      "id": "done",
+      "type": "bool"
+     }
+    ]
+   },
+   {
+    "id": "a",
+    "kind": "and",
+    "in": [
+     {
+      "id": "i1",
+      "type": "any"
+     },
+     {
+      "id": "i2",
+      "type": "any"
+     }
+    ],
+    "out": [
+     {
+      "id": "o1",
+      "type": "any"
+     }
+    ]
+   },
+   {
+    "id": "m",
+    "kind": "memory",
+    "in": [
+     {
+      "id": "i1",
+      "type": "bool"
+     }
+    ],
+    "out": [
+     {
+      "id": "o1",
+      "type": "bool"
+     }
+    ]
+   },
+   {
+    "id": "s",
+    "kind": "stop",
+    "in": [
+     {
+      "id": "i1",
+      "type": "any"
+     }
+    ]
+   },
+   {
+    "id": "nt",
+    "kind": "not",
+    "in": [
+     {
+      "id": "i1",
+      "type": "any"
+     }
+    ],
+    "out": [
+     {
+      "id": "o1",
+      "type": "bool"
+     }
+    ]
+   },
+   {
+    "id": "g",
+    "kind": "gate",
+    "in": [
+     {
+      "id": "i1",
+      "type": "any"
+     },
+     {
+      "id": "on",
+      "type": "bool"
+     }
+    ],
+    "out": [
+     {
+      "id": "o1",
+      "type": "any"
+     }
+    ]
+   },
+   {
+    "id": "em",
+    "kind": "emit",
+    "in": [
+     {
+      "id": "i1",
+      "type": "bool"
+     }
+    ],
+    "out": [
+     {
+      "id": "o1",
+      "type": "sig"
+     }
+    ]
+   }
+  ],
+  "edges": []
+ },
+ "cases": [
+  {
+   "name": "sig to sig",
+   "edges": [],
+   "from": [
+    "r",
+    "o1"
+   ],
+   "to": [
+    "t1",
+    "i1"
+   ],
+   "ok": true,
+   "type": "sig"
   },
-  "cases": [
-    { "name": "sig to sig", "edges": [], "from": ["r", "o1"], "to": ["t1", "i1"], "ok": true, "type": "sig" },
-    { "name": "sig into bool port rejected", "edges": [], "from": ["r", "o1"], "to": ["t1", "en"], "ok": false },
-    { "name": "bool to bool", "edges": [], "from": ["t1", "done"], "to": ["m", "i1"], "ok": true, "type": "bool" },
-    { "name": "bool into sig port rejected", "edges": [], "from": ["t1", "done"], "to": ["t2", "i1"], "ok": false },
-    { "name": "unresolved and takes the incoming type", "edges": [], "from": ["t1", "done"], "to": ["a", "i1"], "ok": true, "type": "bool" },
-    { "name": "and with sig edge rejects bool", "edges": [{ "id": "e1", "from": ["r", "o1"], "to": ["a", "i1"], "type": "sig" }], "from": ["t1", "done"], "to": ["a", "i2"], "ok": false },
-    { "name": "and with bool edge accepts bool", "edges": [{ "id": "e1", "from": ["rb", "o1"], "to": ["a", "i1"], "type": "bool" }], "from": ["t1", "done"], "to": ["a", "i2"], "ok": true, "type": "bool" },
-    { "name": "and output follows its inputs", "edges": [{ "id": "e1", "from": ["rb", "o1"], "to": ["a", "i1"], "type": "bool" }], "from": ["a", "o1"], "to": ["t2", "i1"], "ok": false },
-    { "name": "self loop allowed", "edges": [], "from": ["t1", "o1"], "to": ["t1", "i1"], "ok": true, "type": "sig" },
-    { "name": "identical edge rejected", "edges": [{ "id": "e1", "from": ["r", "o1"], "to": ["t1", "i1"], "type": "sig" }], "from": ["r", "o1"], "to": ["t1", "i1"], "ok": false },
-    { "name": "fan-in to one port allowed", "edges": [{ "id": "e1", "from": ["r", "o1"], "to": ["t2", "i1"], "type": "sig" }], "from": ["t1", "o1"], "to": ["t2", "i1"], "ok": true, "type": "sig" },
-    { "name": "output into output rejected", "edges": [], "from": ["t1", "o1"], "to": ["t2", "o1"], "ok": false },
-    { "name": "missing port rejected", "edges": [], "from": ["r", "o9"], "to": ["t1", "i1"], "ok": false },
-    { "name": "memory feedback cycle allowed", "edges": [], "from": ["m", "o1"], "to": ["m", "i1"], "ok": true, "type": "bool" },
-    { "name": "stop takes bool", "edges": [], "from": ["m", "o1"], "to": ["s", "i1"], "ok": true, "type": "bool" },
-    { "name": "stop takes sig", "edges": [], "from": ["r", "o1"], "to": ["s", "i1"], "ok": true, "type": "sig" }
-  ]
+  {
+   "name": "sig into bool port rejected",
+   "edges": [],
+   "from": [
+    "r",
+    "o1"
+   ],
+   "to": [
+    "t1",
+    "en"
+   ],
+   "ok": false
+  },
+  {
+   "name": "bool to bool",
+   "edges": [],
+   "from": [
+    "t1",
+    "done"
+   ],
+   "to": [
+    "m",
+    "i1"
+   ],
+   "ok": true,
+   "type": "bool"
+  },
+  {
+   "name": "bool into sig port rejected",
+   "edges": [],
+   "from": [
+    "t1",
+    "done"
+   ],
+   "to": [
+    "t2",
+    "i1"
+   ],
+   "ok": false
+  },
+  {
+   "name": "unresolved and takes the incoming type",
+   "edges": [],
+   "from": [
+    "t1",
+    "done"
+   ],
+   "to": [
+    "a",
+    "i1"
+   ],
+   "ok": true,
+   "type": "bool"
+  },
+  {
+   "name": "and mixes signal and ON/OFF inputs",
+   "edges": [
+    {
+     "id": "e1",
+     "from": [
+      "r",
+      "o1"
+     ],
+     "to": [
+      "a",
+      "i1"
+     ],
+     "type": "sig"
+    }
+   ],
+   "from": [
+    "t1",
+    "done"
+   ],
+   "to": [
+    "a",
+    "i2"
+   ],
+   "ok": true,
+   "type": "bool"
+  },
+  {
+   "name": "and with bool edge accepts bool",
+   "edges": [
+    {
+     "id": "e1",
+     "from": [
+      "rb",
+      "o1"
+     ],
+     "to": [
+      "a",
+      "i1"
+     ],
+     "type": "bool"
+    }
+   ],
+   "from": [
+    "t1",
+    "done"
+   ],
+   "to": [
+    "a",
+    "i2"
+   ],
+   "ok": true,
+   "type": "bool"
+  },
+  {
+   "name": "and output can feed a signal port",
+   "edges": [
+    {
+     "id": "e1",
+     "from": [
+      "rb",
+      "o1"
+     ],
+     "to": [
+      "a",
+      "i1"
+     ],
+     "type": "bool"
+    }
+   ],
+   "from": [
+    "a",
+    "o1"
+   ],
+   "to": [
+    "t2",
+    "i1"
+   ],
+   "ok": true,
+   "type": "sig"
+  },
+  {
+   "name": "self loop allowed",
+   "edges": [],
+   "from": [
+    "t1",
+    "o1"
+   ],
+   "to": [
+    "t1",
+    "i1"
+   ],
+   "ok": true,
+   "type": "sig"
+  },
+  {
+   "name": "identical edge rejected",
+   "edges": [
+    {
+     "id": "e1",
+     "from": [
+      "r",
+      "o1"
+     ],
+     "to": [
+      "t1",
+      "i1"
+     ],
+     "type": "sig"
+    }
+   ],
+   "from": [
+    "r",
+    "o1"
+   ],
+   "to": [
+    "t1",
+    "i1"
+   ],
+   "ok": false
+  },
+  {
+   "name": "fan-in to one port allowed",
+   "edges": [
+    {
+     "id": "e1",
+     "from": [
+      "r",
+      "o1"
+     ],
+     "to": [
+      "t2",
+      "i1"
+     ],
+     "type": "sig"
+    }
+   ],
+   "from": [
+    "t1",
+    "o1"
+   ],
+   "to": [
+    "t2",
+    "i1"
+   ],
+   "ok": true,
+   "type": "sig"
+  },
+  {
+   "name": "output into output rejected",
+   "edges": [],
+   "from": [
+    "t1",
+    "o1"
+   ],
+   "to": [
+    "t2",
+    "o1"
+   ],
+   "ok": false
+  },
+  {
+   "name": "missing port rejected",
+   "edges": [],
+   "from": [
+    "r",
+    "o9"
+   ],
+   "to": [
+    "t1",
+    "i1"
+   ],
+   "ok": false
+  },
+  {
+   "name": "memory feedback cycle allowed",
+   "edges": [],
+   "from": [
+    "m",
+    "o1"
+   ],
+   "to": [
+    "m",
+    "i1"
+   ],
+   "ok": true,
+   "type": "bool"
+  },
+  {
+   "name": "stop takes bool",
+   "edges": [],
+   "from": [
+    "m",
+    "o1"
+   ],
+   "to": [
+    "s",
+    "i1"
+   ],
+   "ok": true,
+   "type": "bool"
+  },
+  {
+   "name": "stop takes sig",
+   "edges": [],
+   "from": [
+    "r",
+    "o1"
+   ],
+   "to": [
+    "s",
+    "i1"
+   ],
+   "ok": true,
+   "type": "sig"
+  },
+  {
+   "name": "signal into not allowed",
+   "edges": [],
+   "from": [
+    "r",
+    "o1"
+   ],
+   "to": [
+    "nt",
+    "i1"
+   ],
+   "ok": true,
+   "type": "sig"
+  },
+  {
+   "name": "gate takes ON/OFF data",
+   "edges": [],
+   "from": [
+    "m",
+    "o1"
+   ],
+   "to": [
+    "g",
+    "i1"
+   ],
+   "ok": true,
+   "type": "bool"
+  },
+  {
+   "name": "gate control rejects signal",
+   "edges": [],
+   "from": [
+    "r",
+    "o1"
+   ],
+   "to": [
+    "g",
+    "on"
+   ],
+   "ok": false
+  },
+  {
+   "name": "to-value takes ON/OFF",
+   "edges": [],
+   "from": [
+    "t1",
+    "done"
+   ],
+   "to": [
+    "em",
+    "i1"
+   ],
+   "ok": true,
+   "type": "bool"
+  },
+  {
+   "name": "to-value rejects signal",
+   "edges": [],
+   "from": [
+    "r",
+    "o1"
+   ],
+   "to": [
+    "em",
+    "i1"
+   ],
+   "ok": false
+  }
+ ]
 }

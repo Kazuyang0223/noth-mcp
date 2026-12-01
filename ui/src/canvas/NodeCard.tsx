@@ -2,25 +2,21 @@ import { memo } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { addPort, removeItems, useDoc } from "../model/doc";
 import { KINDS, isLogic } from "../model/kinds";
-import type { EType, Port, PType, Val, WNode } from "../model/types";
+import type { Port, Val, WNode } from "../model/types";
 import { useSim } from "../sim/useSim";
 import { useStore, useT } from "../store";
 
 export const GLYPH: Record<string, string> = {
   task: "▭", decision: "◇", and: "∧", or: "∨", not: "¬", xor: "⊕", nor: "⊽", nand: "⊼", xnor: "⊙",
-  pulse: "⌁", memory: "◫", run: "▶", stop: "■",
+  gate: "⧖", emit: "◉", pulse: "⌁", memory: "◫", run: "▶", stop: "■",
 };
 
-export type CardData = { n: WNode; join?: EType; touched: boolean };
+export type CardData = { n: WNode; touched: boolean };
 export type CardNode = Node<CardData, "noth">;
 
 const HEAD = 34;
 const ROW = 22;
 const show = (v: Val) => (v === true ? "ON" : v === false ? "OFF" : String(v));
-
-function portType(p: Port, join?: EType): PType {
-  return p.type === "any" && join ? join : p.type;
-}
 
 function outLabel(n: WNode, p: Port, t: (k: string) => string): string {
   if (p.id === "else") return t("port.else");
@@ -36,17 +32,55 @@ function outLabel(n: WNode, p: Port, t: (k: string) => string): string {
 
 function inLabel(p: Port, t: (k: string) => string): string {
   if (p.id === "en") return t("port.enable");
+  if (p.id === "on") return t("port.open");
   return p.name ?? (p.type === "bool" ? "ON/OFF" : t("port.in"));
+}
+
+/**
+ * Decision body: arrows fan out from the input to one row per output, each row reading
+ * "input values → value sent". The "else" row comes first.
+ */
+function DecisionRoutes({ n, outs, t }: { n: WNode; outs: Port[]; t: (k: string) => string }) {
+  const FAN = 30;
+  const h = outs.length * ROW;
+  return (
+    <div className="routes" style={{ height: h }}>
+      <svg className="fan" width={FAN} height={h}>
+        {outs.map((p, i) => {
+          const y = i * ROW + ROW / 2;
+          return <path key={p.id} d={`M 0 ${ROW / 2} C ${FAN / 2} ${ROW / 2}, ${FAN / 2} ${y}, ${FAN - 4} ${y}`} className={p.id === "else" ? "else" : ""} markerEnd="url(#noth-arrow)" />;
+        })}
+        <defs>
+          <marker id="noth-arrow" viewBox="0 0 6 6" refX="5" refY="3" markerWidth="5" markerHeight="5" orient="auto">
+            <path d="M0,0 L6,3 L0,6 z" />
+          </marker>
+        </defs>
+      </svg>
+      {outs.map((p) => {
+        const rules = (n.rules ?? []).filter((r) => r.out === p.id);
+        const when = p.id === "else" ? t("port.else") : rules.flatMap((r) => r.when).map(show).join(" / ") || "—";
+        const sends = p.id === "else" ? [] : [...new Set(rules.map((r) => (r.send === undefined ? t("dec.pass") : show(r.send))))];
+        return (
+          <div className="route" key={p.id} style={{ paddingLeft: FAN + 2 }}>
+            <span className={`when${p.id === "else" ? " else" : ""}`}>{when}</span>
+            <span className="arrow">→</span>
+            <span className="send">{sends.length ? sends.join(" | ") : t("dec.pass")}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
 }
 
 export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps<CardNode>) {
   const t = useT();
-  const { n, join } = data;
+  const { n } = data;
   const sim = useSim((s) => s.state.nodes[id]);
   const status = sim?.status ?? "idle";
-  const lit = n.kind === "memory" ? sim?.mem : isLogic(n.kind) && join !== "sig" ? sim?.on : undefined;
+  const lit = n.kind === "memory" ? sim?.mem : isLogic(n.kind) ? sim?.on : undefined;
   const ins = n.in ?? [];
-  const outs = n.out ?? [];
+  // Decision: "else" is always listed first.
+  const outs = n.kind === "decision" ? [...(n.out ?? [])].sort((a, b) => (a.id === "else" ? -1 : b.id === "else" ? 1 : 0)) : n.out ?? [];
   const rows = Math.max(ins.length, outs.length, 1);
   const def = KINDS[n.kind];
   const small = n.kind !== "task" && n.kind !== "decision";
@@ -65,7 +99,7 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
       id={p.id}
       type={side === "in" ? "target" : "source"}
       position={side === "in" ? Position.Left : Position.Right}
-      className={`port t-${portType(p, join)}`}
+      className={`port t-${p.type}`}
       style={{ top: HEAD + i * ROW + ROW / 2 }}
       onContextMenu={(e) => portMenu(e, p)}
     />
@@ -91,7 +125,7 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
           </button>
         )}
       </div>
-      {Array.from({ length: rows }, (_, i) => (
+      {n.kind === "decision" ? <DecisionRoutes n={n} outs={outs} t={t} /> : Array.from({ length: rows }, (_, i) => (
         <div className="prow" key={i}>
           <span className="pin">{ins[i] ? inLabel(ins[i], t) : ""}</span>
           <span className="pout">{outs[i] ? outLabel(n, outs[i], t) : ""}</span>

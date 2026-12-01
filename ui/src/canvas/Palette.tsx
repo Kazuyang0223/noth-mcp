@@ -8,7 +8,7 @@ import { GLYPH } from "./NodeCard";
 const GROUPS: { key: string; kinds: Kind[] }[] = [
   { key: "flow", kinds: ["run", "task", "decision", "stop"] },
   { key: "logic", kinds: ["and", "or", "not", "xor", "nor", "nand", "xnor"] },
-  { key: "signal", kinds: ["pulse", "memory"] },
+  { key: "signal", kinds: ["gate", "pulse", "emit", "memory"] },
 ];
 
 /**

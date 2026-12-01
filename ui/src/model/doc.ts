@@ -67,6 +67,46 @@ export function addPort(wf: Workflow, node: string, side: "in" | "out"): Workflo
   };
 }
 
+export interface Clip { nodes: WNode[]; edges: WEdge[] }
+
+/** Copy nodes plus the edges that run between them. */
+export function copyItems(wf: Workflow, ids: string[]): Clip {
+  const set = new Set(ids);
+  return {
+    nodes: wf.nodes.filter((n) => set.has(n.id)),
+    edges: wf.edges.filter((e) => set.has(e.from[0]) && set.has(e.to[0])),
+  };
+}
+
+/** Paste a clip with fresh ids; its top-left node lands at `at`. Returns the new node ids. */
+export function pasteItems(wf: Workflow, clip: Clip, at: XY): { wf: Workflow; ids: string[] } {
+  if (!clip.nodes.length) return { wf, ids: [] };
+  const minX = Math.min(...clip.nodes.map((n) => n.pos?.[0] ?? 0));
+  const minY = Math.min(...clip.nodes.map((n) => n.pos?.[1] ?? 0));
+  const nodeIds = wf.nodes.map((n) => n.id);
+  const edgeIds = wf.edges.map((e) => e.id);
+  const map = new Map<string, string>();
+  const nodes = clip.nodes.map((n) => {
+    const id = nextId("n", nodeIds);
+    nodeIds.push(id);
+    map.set(n.id, id);
+    const pos: XY = [Math.round(at[0] + (n.pos?.[0] ?? 0) - minX), Math.round(at[1] + (n.pos?.[1] ?? 0) - minY)];
+    return { ...structuredClone(n), id, pos };
+  });
+  const edges = clip.edges.map((e) => {
+    const id = nextId("e", edgeIds);
+    edgeIds.push(id);
+    const dx = at[0] - minX, dy = at[1] - minY;
+    return {
+      ...structuredClone(e), id,
+      from: [map.get(e.from[0])!, e.from[1]] as PortRef,
+      to: [map.get(e.to[0])!, e.to[1]] as PortRef,
+      ...(e.via ? { via: e.via.map(([x, y]) => [Math.round(x + dx), Math.round(y + dy)] as XY) } : {}),
+    };
+  });
+  return { wf: { ...wf, nodes: [...wf.nodes, ...nodes], edges: [...wf.edges, ...edges] }, ids: nodes.map((n) => n.id) };
+}
+
 /** Drop undefined / empty-string / empty-array fields so saved files stay small. */
 function clean<T extends object>(o: T): T {
   const out: Record<string, unknown> = {};

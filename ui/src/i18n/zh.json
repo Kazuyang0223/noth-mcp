@@ -84,5 +84,15 @@
   "common.cancel": "取消",
   "common.yes": "是",
   "common.no": "否",
-  "common.close": "关闭"
+  "common.close": "关闭",
+  "kind.gate": "闸门",
+  "kind.emit": "转为值",
+  "port.open": "打开（ON）",
+  "dec.pass": "原样传递",
+  "detail.inValue": "输入值",
+  "detail.toPort": "输出",
+  "detail.outValue": "输出值",
+  "detail.outValueHint": "输出值（空＝原样）",
+  "detail.emitValue": "值",
+  "detail.emitHint": "每次收到 ON 时输出此值。"
 }

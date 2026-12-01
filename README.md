@@ -2,7 +2,7 @@
 
 Build AI workflows as node graphs, and save them as JSON an AI can follow.
 
-NOTH (v0.2) is a ComfyUI-style desktop editor (Tauri v2). You, or an AI through the bundled MCP server, connect nodes
+NOTH (v0.2.1) is a ComfyUI-style desktop editor (Tauri v2). You, or an AI through the bundled MCP server, connect nodes
 with signal edges. The saved `.json` file is an instruction sheet: it starts with a `howToFollow` text, so an AI
 that reads only the file knows how to work through it. The **Run** button simulates the flow, with signals moving
 along the edges, so you can see how the workflow behaves. It does not start any AI work.
@@ -18,21 +18,24 @@ Full guide: [manual.md](manual.md) (English / 日本語).
 |---|---|---|
 | Flow | **Run** ▶ | Click to send a signal (a value, or ON) from its output. This is where a simulation starts. |
 | | **Task** ▭ | A piece of AI work (`do`). It starts when a signal arrives, and sends to its outputs when done: **ALL** sends to every output, **Match** sends only to outputs whose `when` matches the input. The `enable` input turns it ON or OFF. The `done` output sends ON when it finishes. |
-| | **Decision** ◇ | A router. Each rule is `when [values] → output, send value`, with no limit on rules. Values that match nothing go to `else`. |
+| | **Decision** ◇ | A router. Each rule is `input values → output, value sent`, with no limit on rules; the node shows each route as an arrow. Values that match nothing go to `else` (listed first). |
 | | **Stop** ■ | Ends and resets the simulation. |
-| Logic (ON/OFF) | **AND / OR** | Take either signal edges or ON/OFF edges, never both. With signals, AND waits until every input has arrived. |
-| | **NOT, XOR, NOR, NAND, XNOR** | Logic on ON/OFF only. |
-| Signal | **To ON** ⌁ | Turns any value into a single ON pulse. |
+| Logic | **AND / OR** | With only signal inputs, AND waits until every input has arrived and OR passes each one on. With any ON/OFF input they are logic gates. |
+| | **NOT, XOR, NOR, NAND, XNOR** | Logic gates. They take ON/OFF and signal inputs: an arriving value counts as ON (OFF / false / 0 / empty count as OFF). |
+| Signal | **Gate** ⧖ | Holds the latest value (or ON/OFF) it receives and passes it on only when its `open` input gets ON. |
+| | **To ON** ⌁ | Turns any value into a single ON pulse. |
+| | **To value** ◉ | Sends its value each time an ON arrives. |
 | | **Memory** ◫ | Flips between ON and OFF on each ON it receives, and holds the result. |
 
 Two edge types exist. **Signal** edges (purple) carry text, numbers or ON/OFF. **ON/OFF** edges (cyan, dashed)
 carry only ON/OFF. An ON is a one-time pulse; use a Memory node to keep it. You can recolor any edge. Right-drag
 an edge to add a bend, right-drag a bend to move it, and double-click a bend to remove it. Nodes, edges and ports
-can be added and deleted, and Ctrl+Z undoes.
+can be added and deleted. Left-drag on empty space selects a box (right- or middle-drag pans), Ctrl+C / Ctrl+V
+copies nodes and pastes them at the mouse, and Ctrl+Z undoes.
 
 ## Install
 
-Download and run [`installer/NOTH_0.2.0_x64-setup.exe`](installer/NOTH_0.2.0_x64-setup.exe) (Windows x64, per-user, no admin).
+Download and run [`installer/NOTH_0.2.1_x64-setup.exe`](installer/NOTH_0.2.1_x64-setup.exe) (Windows x64, per-user, no admin).
 It installs `NOTH.exe` and `noth-mcp.exe` side by side in `%LOCALAPPDATA%\NOTH\`.
 
 Workflows are ordinary `.json` files wherever you save them. Use **File → New / Open / Save / Save As**; the
@@ -106,7 +109,7 @@ NOTHは、AIが従う「指示書（ワークフロー）」をノードでつ�
 実行ボタンを押すと、信号の流れをシミュレーションで確認できます。AIの作業が始まるわけではありません。
 MCPサーバーは、インストールした各ユーザーのPC上だけで動きます。
 
-1. [`installer/NOTH_0.2.0_x64-setup.exe`](installer/NOTH_0.2.0_x64-setup.exe) を実行してインストールします。
+1. [`installer/NOTH_0.2.1_x64-setup.exe`](installer/NOTH_0.2.1_x64-setup.exe) を実行してインストールします。
 2. 「ファイル → AIと接続（MCP）」からパスをコピーし、AIクライアントに登録します。
 3. UIは英語・日本語・中国語に対応しています（設定 → 言語）。
 

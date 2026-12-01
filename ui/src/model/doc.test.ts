@@ -68,3 +68,23 @@ describe("doc", () => {
     expect(s.dirty).toBe(true);
   });
 });
+
+describe("copy/paste", () => {
+  it("pastes copies with new ids at the given point, keeping inner edges", async () => {
+    const { copyItems, pasteItems } = await import("./doc");
+    let w = addNode({ noth: 2, name: "c", nodes: [], edges: [] }, "run", [100, 100]);
+    w = addNode(w, "task", [400, 150]);
+    w = addNode(w, "task", [700, 150]);
+    w = connect(w, ["n1", "o1"], ["n2", "i1"]);
+    w = connect(w, ["n2", "o1"], ["n3", "i1"]);
+    const clip = copyItems(w, ["n1", "n2"]);
+    expect(clip.edges.length).toBe(1); // n2→n3 leaves the selection, so it is not copied
+    const { wf: out, ids } = pasteItems(w, clip, [1000, 500]);
+    expect(ids).toEqual(["n4", "n5"]);
+    const n4 = out.nodes.find((n) => n.id === "n4")!;
+    expect(n4.pos).toEqual([1000, 500]);
+    expect(out.nodes.find((n) => n.id === "n5")!.pos).toEqual([1300, 550]);
+    expect(out.edges.some((e) => e.from[0] === "n4" && e.to[0] === "n5")).toBe(true);
+    expect(out.edges.length).toBe(3);
+  });
+});

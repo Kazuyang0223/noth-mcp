@@ -4,14 +4,14 @@
 // ON/OFF semantics: a pulse (from run, done, pulse) is ON only within its batch; a level (from memory or a
 // gate fed by levels) stays until it changes. Gates compute from the latched values and emit on change.
 import { isJoin, isLogic } from "../model/kinds";
-import { matches, resolved } from "../model/rules";
+import { matches, truthy } from "../model/rules";
 import type { Val, WNode, Workflow } from "../model/types";
 
 export const EDGE_MS = 600;
 export const TASK_MS = 1000;
 export const CAP = 500; // deliveries per simulated second
 
-export type Status = "idle" | "run" | "done" | "off";
+export type Status = "idle" | "run" | "done" | "off" | "wait";
 export interface Flight { id: number; edge: string; value: Val | null; pulse: boolean; t0: number; t1: number }
 export interface NState {
   status: Status;
@@ -28,6 +28,8 @@ export interface NState {
   /** task: value being worked on, and one queued arrival */
   input?: Val | null;
   queued?: { v: Val | null };
+  /** gate: latest value waiting for ON */
+  held?: { v: Val | null; pulse: boolean };
 }
 export interface SimState {
   t: number;
@@ -80,7 +82,9 @@ class Run {
   emit(node: string, port: string, value: Val | null, pulse: boolean) {
     for (const e of this.wf.edges) {
       if (e.from[0] === node && e.from[1] === port) {
-        this.s.flights.push({ id: ++this.s.seq, edge: e.id, value, pulse, t0: this.s.t, t1: this.s.t + EDGE_MS });
+        // ON/OFF edges carry ON/OFF only: other values are read as ON unless they mean OFF.
+        const v = e.type === "bool" && typeof value !== "boolean" ? truthy(value) : value;
+        this.s.flights.push({ id: ++this.s.seq, edge: e.id, value: v, pulse, t0: this.s.t, t1: this.s.t + EDGE_MS });
       }
     }
   }
@@ -142,10 +146,13 @@ class Run {
     if (!n) return true;
     const st = this.ns(n.id);
     const port = e.to[1];
-    const boolMode = isLogic(n.kind) && (!isJoin(n.kind) || resolved(this.wf, n.id) === "bool");
-    if (boolMode) {
-      st.latch[port] = f.value === true;
-      touched.set(n.id, (touched.get(n.id) ?? false) || (f.pulse && f.value === true));
+    // and/or with only signal inputs join; any ON/OFF input (or any other gate kind) makes it logic.
+    const sigOnly = this.wf.edges.filter((x) => x.to[0] === n.id).every((x) => x.type === "sig");
+    if (isLogic(n.kind) && !(isJoin(n.kind) && sigOnly)) {
+      const on = e.type === "bool" ? f.value === true : truthy(f.value);
+      const pulse = f.pulse || e.type === "sig"; // an arriving value is a momentary ON/OFF
+      st.latch[port] = on;
+      touched.set(n.id, (touched.get(n.id) ?? false) || (pulse && on));
       return true;
     }
     switch (n.kind) {
@@ -184,6 +191,24 @@ class Run {
       case "or":
         st.status = "done";
         this.emit(n.id, "o1", f.value, false);
+        return true;
+      case "gate":
+        if (port === "on") {
+          if (f.value === true && st.held) {
+            this.emit(n.id, "o1", st.held.v, st.held.pulse);
+            st.held = undefined;
+            st.status = "done";
+          }
+        } else {
+          st.held = { v: f.value, pulse: f.pulse };
+          st.status = "wait"; // holding a value until ON
+        }
+        return true;
+      case "emit":
+        if (f.value === true) {
+          st.status = "done";
+          this.emit(n.id, "o1", n.value ?? true, false);
+        }
         return true;
       case "pulse":
         st.status = "done";
@@ -235,9 +260,9 @@ class Run {
     }
     // Pulses last one batch: drop them and settle gate outputs silently.
     for (const f of due) {
-      if (!f.pulse) continue;
       const e = this.wf.edges.find((x) => x.id === f.edge);
-      if (e && touched.has(e.to[0])) this.ns(e.to[0]).latch[e.to[1]] = false;
+      if (!e || !(f.pulse || e.type === "sig")) continue;
+      if (touched.has(e.to[0])) this.ns(e.to[0]).latch[e.to[1]] = false;
     }
     for (const [id, pulsed] of touched) if (pulsed) this.ns(id).on = this.gate(this.node(id)!);
   }

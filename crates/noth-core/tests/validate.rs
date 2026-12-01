@@ -48,14 +48,14 @@ fn rejects_edge_to_missing_port() {
 }
 
 #[test]
-fn validate_rejects_mixed_and() {
+fn validate_accepts_mixed_and() {
     let v = cases();
     let mut w: Workflow = serde_json::from_value(v["base"].clone()).unwrap();
     w.edges = serde_json::from_value(serde_json::json!([
         {"id":"e1","from":["r","o1"],"to":["a","i1"],"type":"sig"},
         {"id":"e2","from":["rb","o1"],"to":["a","i2"],"type":"bool"}]))
     .unwrap();
-    assert!(validate(&w).is_err());
+    validate(&w).unwrap();
 }
 
 #[test]

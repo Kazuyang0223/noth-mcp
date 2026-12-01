@@ -28,7 +28,7 @@ You operate NOTH through the `noth` MCP tools only. You never edit files directl
   `{id:"o2",type:"sig"}`. Values that match no rule go to `else`.
 - **Wait for several steps** by putting them all into a `{kind:"and"}`, then continue after it. Gates are not work:
   never give them a `do`.
-- Use **ON/OFF logic** (`and`/`or`/`not`/`xor`/`nor`/`nand`/`xnor`, `memory`, `pulse`) only when the caller asks
+- Use **ON/OFF logic** (`and`/`or`/`not`/`xor`/`nor`/`nand`/`xnor`, `memory`, `pulse`, `gate` = hold a value until its `on` input gets ON, `emit` = send `value` on ON) only when the caller asks
   for conditions such as "only while X is on". A task's `done` output sends ON, and its `enable` input turns the
   task ON or OFF.
 - For **loops**, connect a later output back to an earlier input. For example, Fix `o1` → Build `i1`.

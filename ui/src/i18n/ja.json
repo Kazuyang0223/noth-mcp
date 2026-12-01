@@ -84,5 +84,15 @@
   "common.cancel": "キャンセル",
   "common.yes": "はい",
   "common.no": "いいえ",
-  "common.close": "閉じる"
+  "common.close": "閉じる",
+  "kind.gate": "ゲート",
+  "kind.emit": "入力化",
+  "port.open": "開く（ON）",
+  "dec.pass": "受けた値のまま",
+  "detail.inValue": "入力の値",
+  "detail.toPort": "出力先",
+  "detail.outValue": "出力する値",
+  "detail.outValueHint": "出力する値（空＝受けた値）",
+  "detail.emitValue": "出す値",
+  "detail.emitHint": "ONが届くたびにこの値を出力します。"
 }
