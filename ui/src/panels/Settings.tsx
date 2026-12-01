@@ -35,10 +35,6 @@ export function Settings() {
     <Modal title={t("settings.title")}>
       <div className="group">
         <div className="row">
-          <div className="grow">{t("settings.follow")}<small>{t("settings.followHint")}</small></div>
-          <Switch on={s.follow} onChange={(follow) => setSettings({ follow })} label={t("settings.follow")} />
-        </div>
-        <div className="row">
           <div className="grow">{t("settings.anim")}<small>{t("settings.animHint")}</small></div>
           <Switch on={s.anim} onChange={(anim) => setSettings({ anim })} label={t("settings.anim")} />
         </div>

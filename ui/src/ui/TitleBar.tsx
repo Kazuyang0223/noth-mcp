@@ -1,60 +1,55 @@
 import { useState } from "react";
-import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { api } from "../api";
+import { baseName, newFile, openFile, openPath, save, saveAs } from "../file";
+import { useDoc } from "../model/doc";
+import { SPEEDS, useSim } from "../sim/useSim";
 import { useStore, useT } from "../store";
 import { Menu, type MenuItem } from "./Menu";
-import { Switch } from "./Switch";
+import { Segmented, Switch } from "./Switch";
 
 export function TitleBar() {
   const t = useT();
-  const s = useStore();
+  const path = useDoc((s) => s.path);
+  const untitled = useDoc((s) => s.untitled);
+  const dirty = useDoc((s) => s.dirty);
+  const recent = useDoc((s) => s.recent);
+  const name = useDoc((s) => s.wf.name);
+  const setPanel = useStore((s) => s.setPanel);
+  const speed = useSim((s) => s.speed);
+  const repeat = useSim((s) => s.repeat);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  const drift = s.view?.drift ?? 0;
 
-  const newProject = async () => {
-    const name = window.prompt(t("proj.namePrompt"), "");
-    if (!name?.trim()) return;
-    const m = await s.run(api.createProject(name.trim()));
-    if (m) { await s.refreshProjects(); await s.open(m.id); }
-  };
-  const doImport = async () => {
-    const path = await openDialog({ multiple: false, filters: [{ name: "JSON", extensions: ["json"] }] });
-    if (typeof path !== "string") return;
-    const m = await s.run(api.importFrom(path));
-    if (m) { s.toast(t("toast.imported")); await s.refreshProjects(); await s.open(m.id); }
-  };
-  const doExport = async () => {
-    if (!s.pid) return;
-    const path = await saveDialog({ defaultPath: `${s.pid}.noth.json`, filters: [{ name: "JSON", extensions: ["json"] }] });
-    if (!path) return;
-    if ((await s.run(api.exportTo(s.pid, path))) !== undefined) s.toast(t("toast.exported"));
-  };
   const items: MenuItem[] = [
-    { label: t("menu.newProject"), onClick: newProject },
-    { label: t("menu.import"), onClick: doImport },
-    { label: t("menu.export"), onClick: doExport },
+    { label: `${t("file.new")} Ctrl+N`, onClick: newFile },
+    { label: `${t("file.open")} Ctrl+O`, onClick: openFile },
     "sep",
-    { label: t("menu.mcp"), onClick: () => s.setPanel("mcp") },
+    { label: `${t("file.save")} Ctrl+S`, onClick: save },
+    { label: `${t("file.saveAs")} Ctrl+Shift+S`, onClick: saveAs },
+    "sep",
+    { label: t("menu.mcp"), onClick: () => setPanel("mcp") },
   ];
+  const current = untitled ? "" : path;
+  const options = untitled ? recent : [path, ...recent.filter((p) => p.toLowerCase() !== path.toLowerCase())].slice(0, 5);
 
   return (
     <div className="titlebar">
       <span className="brand">NOTH</span>
-      <select className="select" value={s.pid ?? ""} onChange={(e) => s.run(s.open(e.target.value))}>
-        {s.projects.length === 0 && <option value="">{t("proj.none")}</option>}
-        {s.projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+      <button className="icon-btn" onClick={(e) => setMenu({ x: e.clientX - 10, y: e.clientY + 14 })}>{t("file.menu")} ▾</button>
+      <select className="select" value={current} title={path} onChange={(e) => e.target.value && openPath(e.target.value)}>
+        {untitled && <option value="">{name || t("file.untitled")}</option>}
+        {options.map((p) => <option key={p} value={p} title={p}>{baseName(p)}</option>)}
       </select>
-      <span className={`pill${drift ? "" : " zero"}`} title={t("hist.drift")}>{t("drift.count", { n: drift })}</span>
+      {dirty && <span className="dirty" title={t("file.unsaved")}>●</span>}
       <span className="spacer" />
-      <label className="label-row">
-        {t("follow")}
-        <Switch small on={s.settings.follow} onChange={(follow) => s.setSettings({ follow })} label={t("follow")} />
-      </label>
-      <button className={`icon-btn${s.panel === "history" ? " on" : ""}`} onClick={() => s.setPanel(s.panel === "history" ? null : "history")}>
-        ⟲ {t("history")}
-      </button>
-      <button className="icon-btn" aria-label={t("more")} onClick={(e) => setMenu({ x: e.clientX - 150, y: e.clientY + 14 })}>⋯</button>
-      <button className="icon-btn" aria-label={t("settings")} onClick={() => s.setPanel("settings")}>⚙</button>
+      <div className="simbar">
+        <button className="icon-btn" title={t("sim.stopHint")} onClick={() => useSim.getState().reset(useDoc.getState().wf)}>■ {t("sim.stop")}</button>
+        <Segmented value={String(speed)} onChange={(v) => useSim.getState().setSpeed(Number(v))}
+          options={SPEEDS.map((s) => ({ v: String(s), label: `${s}×` }))} />
+        <label className="label-row">
+          {t("sim.repeat")}
+          <Switch small on={repeat} onChange={(v) => useSim.getState().setRepeat(v)} label={t("sim.repeat")} />
+        </label>
+      </div>
+      <button className="icon-btn" aria-label={t("settings")} onClick={() => setPanel("settings")}>⚙</button>
       {menu && <Menu {...menu} items={items} onClose={() => setMenu(null)} />}
     </div>
   );

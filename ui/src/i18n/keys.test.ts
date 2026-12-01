@@ -16,8 +16,8 @@ describe("i18n", () => {
   });
 
   it("translate_interpolates_and_falls_back", () => {
-    expect(translate("ja", "status.done")).toBe((ja as Record<string, string>)["status.done"]);
-    expect(translate("en", "drift.count", { n: 3 })).toContain("3");
+    expect(translate("ja", "kind.task")).toBe((ja as Record<string, string>)["kind.task"]);
+    expect(translate("en", "confirm.unsaved", { name: "Flow3" })).toContain("Flow3");
     expect(translate("zh", "no.such.key")).toBe("no.such.key");
   });
 });
