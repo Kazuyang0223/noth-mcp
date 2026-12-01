@@ -1,0 +1,272 @@
+// Signal-flow simulation for the Run button. Pure: (state, workflow) → new state. Never touches the file.
+//
+// Signals ride edges for EDGE_MS; a task works for TASK_MS. Arrivals at the same instant form one batch.
+// ON/OFF semantics: a pulse (from run, done, pulse) is ON only within its batch; a level (from memory or a
+// gate fed by levels) stays until it changes. Gates compute from the latched values and emit on change.
+import { isJoin, isLogic } from "../model/kinds";
+import { matches, resolved } from "../model/rules";
+import type { Val, WNode, Workflow } from "../model/types";
+
+export const EDGE_MS = 600;
+export const TASK_MS = 1000;
+export const CAP = 500; // deliveries per simulated second
+
+export type Status = "idle" | "run" | "done" | "off";
+export interface Flight { id: number; edge: string; value: Val | null; pulse: boolean; t0: number; t1: number }
+export interface NState {
+  status: Status;
+  until?: number;
+  enabled: boolean;
+  /** memory: held value */
+  mem: boolean;
+  /** bool inputs: latched values */
+  latch: Record<string, boolean>;
+  /** sig and: inputs received since last firing */
+  got: Record<string, Val | null>;
+  /** bool output last sent (gates) */
+  on?: boolean;
+  /** task: value being worked on, and one queued arrival */
+  input?: Val | null;
+  queued?: { v: Val | null };
+}
+export interface SimState {
+  t: number;
+  seq: number;
+  flights: Flight[];
+  nodes: Record<string, NState>;
+  window: number[];
+  halted?: "cap";
+  stopped?: boolean;
+}
+
+const fresh = (): NState => ({ status: "idle", enabled: true, mem: false, latch: {}, got: {} });
+
+export function init(wf: Workflow): SimState {
+  const nodes: Record<string, NState> = {};
+  for (const n of wf.nodes) nodes[n.id] = fresh();
+  return { t: 0, seq: 0, flights: [], nodes, window: [] };
+}
+
+export const idle = (s: SimState) => s.flights.length === 0 && !Object.values(s.nodes).some((n) => n.status === "run");
+
+type Rng = () => number;
+const pick = <T,>(xs: T[], rng: Rng): T => xs[Math.min(xs.length - 1, Math.floor(rng() * xs.length))];
+
+/** Mutable working copy for one advance/fire call. */
+class Run {
+  s: SimState;
+  constructor(s: SimState, readonly wf: Workflow, readonly rng: Rng) {
+    this.s = {
+      ...s,
+      flights: [...s.flights],
+      window: [...s.window],
+      nodes: Object.fromEntries(
+        Object.entries(s.nodes).map(([k, v]) => [k, { ...v, latch: { ...v.latch }, got: { ...v.got } }]),
+      ),
+    };
+    for (const n of wf.nodes) this.s.nodes[n.id] ??= fresh(); // nodes added while running
+  }
+  node(id: string) { return this.wf.nodes.find((n) => n.id === id); }
+  ns(id: string) { return (this.s.nodes[id] ??= fresh()); }
+
+  emit(node: string, port: string, value: Val | null, pulse: boolean) {
+    for (const e of this.wf.edges) {
+      if (e.from[0] === node && e.from[1] === port) {
+        this.s.flights.push({ id: ++this.s.seq, edge: e.id, value, pulse, t0: this.s.t, t1: this.s.t + EDGE_MS });
+      }
+    }
+  }
+
+  startTask(n: WNode, v: Val | null) {
+    const st = this.ns(n.id);
+    st.status = "run";
+    st.until = this.s.t + TASK_MS;
+    st.input = v;
+  }
+
+  finishTask(n: WNode) {
+    const st = this.ns(n.id);
+    st.status = "done";
+    st.until = undefined;
+    const input = st.input ?? null;
+    const sigs = (n.out ?? []).filter((p) => p.type !== "bool");
+    if (n.mode === "match") {
+      const hits = sigs.filter((p) => (p.when ?? []).some((w) => input !== null && matches(w, input)));
+      if (hits.length) for (const p of hits) this.emit(n.id, p.id, p.value ?? input, false);
+      else if (sigs.length) {
+        const p = pick(sigs, this.rng);
+        const w = p.when?.length ? pick(p.when, this.rng) : input;
+        this.emit(n.id, p.id, p.value ?? w, false);
+      }
+    } else {
+      for (const p of sigs) this.emit(n.id, p.id, p.value ?? input, false);
+    }
+    for (const p of n.out ?? []) if (p.type === "bool") this.emit(n.id, p.id, true, true);
+    if (st.queued) {
+      const q = st.queued.v;
+      st.queued = undefined;
+      this.startTask(n, q);
+    }
+  }
+
+  gate(n: WNode): boolean | undefined {
+    const ins = (n.in ?? []).filter((p) => this.wf.edges.some((e) => e.to[0] === n.id && e.to[1] === p.id));
+    if (!ins.length) return undefined;
+    const v = ins.map((p) => !!this.ns(n.id).latch[p.id]);
+    const any = v.some(Boolean), all = v.every(Boolean), odd = v.filter(Boolean).length % 2 === 1;
+    switch (n.kind) {
+      case "and": return all;
+      case "or": return any;
+      case "not": return !v[0];
+      case "xor": return odd;
+      case "nor": return !any;
+      case "nand": return !all;
+      case "xnor": return !odd;
+    }
+    return undefined;
+  }
+
+  /** Deliver one arrival. Returns false when the run was stopped. */
+  deliver(f: Flight, touched: Map<string, boolean>): boolean {
+    const e = this.wf.edges.find((x) => x.id === f.edge);
+    if (!e) return true;
+    const n = this.node(e.to[0]);
+    if (!n) return true;
+    const st = this.ns(n.id);
+    const port = e.to[1];
+    const boolMode = isLogic(n.kind) && (!isJoin(n.kind) || resolved(this.wf, n.id) === "bool");
+    if (boolMode) {
+      st.latch[port] = f.value === true;
+      touched.set(n.id, (touched.get(n.id) ?? false) || (f.pulse && f.value === true));
+      return true;
+    }
+    switch (n.kind) {
+      case "task":
+        if (port === "en") {
+          st.enabled = f.value === true;
+          if (!st.enabled) { st.status = "off"; st.until = undefined; st.queued = undefined; }
+          else if (st.status === "off") st.status = "idle";
+          return true;
+        }
+        if (!st.enabled) return true;
+        if (st.status === "run") st.queued = { v: f.value };
+        else this.startTask(n, f.value);
+        return true;
+      case "decision": {
+        const rules = n.rules ?? [];
+        const hit = f.value === null ? [] : rules.filter((r) => r.when.some((w) => matches(w, f.value)));
+        if (hit.length) for (const r of hit) this.emit(n.id, r.out, r.send ?? f.value, false);
+        else if (f.value === null && rules.length) {
+          const r = pick(rules, this.rng);
+          this.emit(n.id, r.out, r.send ?? f.value, false);
+        } else if (n.out?.some((p) => p.id === "else")) this.emit(n.id, "else", f.value, false);
+        st.status = "done";
+        return true;
+      }
+      case "and": {
+        st.got[port] = f.value;
+        const wired = (n.in ?? []).filter((p) => this.wf.edges.some((x) => x.to[0] === n.id && x.to[1] === p.id));
+        if (wired.every((p) => p.id in st.got)) {
+          st.got = {};
+          st.status = "done";
+          this.emit(n.id, "o1", f.value, false);
+        }
+        return true;
+      }
+      case "or":
+        st.status = "done";
+        this.emit(n.id, "o1", f.value, false);
+        return true;
+      case "pulse":
+        st.status = "done";
+        this.emit(n.id, "o1", true, true);
+        return true;
+      case "memory":
+        if (f.value === true) {
+          st.mem = !st.mem;
+          st.on = st.mem;
+          this.emit(n.id, "o1", st.mem, false);
+        }
+        return true;
+      case "stop":
+        this.s = { ...init(this.wf), seq: this.s.seq, t: this.s.t, stopped: true };
+        return false;
+    }
+    return true;
+  }
+
+  /** Process everything due at time t (one batch). */
+  step(t: number) {
+    this.s.t = t;
+    for (const n of this.wf.nodes) {
+      const st = this.s.nodes[n.id];
+      if (n.kind === "task" && st?.status === "run" && st.until !== undefined && st.until <= t) this.finishTask(n);
+    }
+    const due = this.s.flights.filter((f) => f.t1 <= t);
+    if (!due.length) return;
+    this.s.flights = this.s.flights.filter((f) => f.t1 > t);
+    const touched = new Map<string, boolean>();
+    for (const f of due) {
+      this.s.window.push(t);
+      if (!this.deliver(f, touched)) return;
+    }
+    this.s.window = this.s.window.filter((x) => x > t - 1000);
+    if (this.s.window.length > CAP) { this.s.halted = "cap"; return; }
+    for (const [id, pulsed] of touched) {
+      const n = this.node(id)!;
+      const st = this.ns(id);
+      const r = this.gate(n);
+      if (r === undefined) continue;
+      if (pulsed) {
+        if (r) this.emit(id, "o1", true, true);
+        st.status = r ? "done" : st.status;
+      } else if (st.on !== r) {
+        this.emit(id, "o1", r, false);
+      }
+      st.on = r;
+    }
+    // Pulses last one batch: drop them and settle gate outputs silently.
+    for (const f of due) {
+      if (!f.pulse) continue;
+      const e = this.wf.edges.find((x) => x.id === f.edge);
+      if (e && touched.has(e.to[0])) this.ns(e.to[0]).latch[e.to[1]] = false;
+    }
+    for (const [id, pulsed] of touched) if (pulsed) this.ns(id).on = this.gate(this.node(id)!);
+  }
+
+  nextDue(): number | undefined {
+    let t: number | undefined;
+    for (const f of this.s.flights) if (t === undefined || f.t1 < t) t = f.t1;
+    for (const st of Object.values(this.s.nodes)) if (st.status === "run" && st.until !== undefined && (t === undefined || st.until < t)) t = st.until;
+    return t;
+  }
+}
+
+/** Click on a run node: send its signal (sig: its value; bool: an ON pulse). */
+export function fire(s: SimState, wf: Workflow, runId: string, rng: Rng): SimState {
+  if (s.halted) return s;
+  const r = new Run({ ...s, stopped: false }, wf, rng);
+  const n = r.node(runId);
+  if (!n) return s;
+  for (const p of n.out ?? []) {
+    if (p.type === "bool") r.emit(n.id, p.id, true, true);
+    else r.emit(n.id, p.id, p.value ?? n.value ?? null, false);
+  }
+  r.ns(n.id).status = "done";
+  return r.s;
+}
+
+/** Advance simulated time by dtMs × speed. */
+export function advance(s: SimState, wf: Workflow, dtMs: number, speed: number, rng: Rng): SimState {
+  if (s.halted) return s;
+  const r = new Run(s, wf, rng);
+  const target = s.t + dtMs * speed;
+  for (;;) {
+    const t = r.nextDue();
+    if (t === undefined || t > target) break;
+    r.step(t);
+    if (r.s.halted || r.s.stopped) return r.s;
+  }
+  r.s.t = target;
+  return r.s;
+}
