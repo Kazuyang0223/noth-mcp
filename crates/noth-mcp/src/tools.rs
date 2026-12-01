@@ -1,41 +1,31 @@
-//! The 7 NOTH tools. Kept terse on purpose: every byte here is read by the AI each session.
-use noth_core::drift::open_count;
-use noth_core::engine::ready;
-use noth_core::model::Actor;
-use noth_core::ops::{self, PutReq, SetReq};
-use noth_core::store::Store;
+//! The 4 NOTH tools. Kept terse on purpose: every byte here is read by the AI each session.
+use noth_core::edit::{del, put, PutReq};
+use noth_core::file::{self, home, load, mutate, new_untitled, save, set_current, state};
+use noth_core::model::Workflow;
+use noth_core::steps::steps;
 use noth_core::NothError;
 use serde_json::{json, Value};
-use std::time::{Duration, Instant};
+use std::path::PathBuf;
 
 pub fn list() -> Value {
     let s = |t: &str| json!({ "type": t });
     let obj = |props: Value, req: &[&str]| json!({ "type": "object", "properties": props, "required": req });
     json!([
-        { "name": "proj", "description": "Projects. op=ls|new|use",
-          "inputSchema": obj(json!({ "op": { "enum": ["ls", "new", "use"] }, "name": s("string") }), &["op"]) },
-        { "name": "get", "description": "Graph+ready ids. id=one node. since=seq: events after it",
-          "inputSchema": obj(json!({ "id": s("string"), "since": s("integer") }), &[]) },
-        { "name": "put", "description": "Add/update. node{ref|id,k:task|branch|and|or,title,body,s,after:[ref|id],mode:user|ai,files,tags,pct} edge{id?,from,to,k:flow|start|stop,on,label}. Never deletes",
+        { "name": "file", "description": "Workflow file. op=cur|open|new|recent. Default target: the file open in NOTH",
+          "inputSchema": obj(json!({ "op": { "enum": ["cur", "open", "new", "recent"] }, "path": s("string"), "name": s("string") }), &["op"]) },
+        { "name": "get", "description": "Workflow (no display fields). id=one node+its edges. as=\"steps\": numbered reading + how to follow",
+          "inputSchema": obj(json!({ "id": s("string"), "as": { "enum": ["steps"] } }), &[]) },
+        { "name": "put", "description": "Add/update. node{id|ref,kind:task|decision|and|or|not|xor|nor|nand|xnor|pulse|memory|run|stop,title,do,mode:all|match,in[],out[]{id,type:sig|bool,when[],value},rules[]{when[],out,send},value,after:[ref|id]} edge{id?,from:[node|ref,port],to:[node|ref,port],color}",
           "inputSchema": obj(json!({ "nodes": s("array"), "edges": s("array") }), &[]) },
-        { "name": "set", "description": "Update node: id,s:todo|run|done|err|ask|off,result,err,pct,... Batch: items[]",
-          "inputSchema": obj(json!({ "id": s("string"), "s": s("string"), "items": s("array") }), &[]) },
-        { "name": "start", "description": "Start task node(s) now (->run, unpause). id: string|array",
-          "inputSchema": obj(json!({ "id": {} }), &["id"]) },
-        { "name": "stop", "description": "Stop task node(s) (pause; run->todo). id: string|array",
-          "inputSchema": obj(json!({ "id": {} }), &["id"]) },
-        { "name": "pick", "description": "Choose branch output node id(s)",
-          "inputSchema": obj(json!({ "id": s("string"), "to": {} }), &["id", "to"]) },
-        { "name": "ask", "description": "Ask user (node->orange). wait=sec blocks for answer",
-          "inputSchema": obj(json!({ "id": s("string"), "q": s("string"), "wait": s("integer") }), &["id", "q"]) },
-        { "name": "commit", "description": "Checkpoint plan; clears drift flags",
-          "inputSchema": obj(json!({ "m": s("string") }), &["m"]) }
+        { "name": "del", "description": "Delete nodes, edges or ports (\"node.port\"); attached edges go too",
+          "inputSchema": obj(json!({ "ids": {} }), &["ids"]) }
     ])
 }
 
 pub struct Ctx {
-    pub store: Store,
-    pub project: Option<String>,
+    pub home: PathBuf,
+    /// Set by `file open|new`; otherwise follow whatever NOTH has open.
+    pub path: Option<PathBuf>,
 }
 
 type R = Result<Value, NothError>;
@@ -49,122 +39,127 @@ fn ids_of(v: &Value) -> Result<Vec<String>, NothError> {
     match v {
         Value::String(s) => Ok(vec![s.clone()]),
         Value::Array(_) => Ok(serde_json::from_value(v.clone())?),
-        _ => Err(NothError::Invalid("id must be a string or array".into())),
+        _ => Err(NothError::Invalid("ids must be a string or array".into())),
     }
 }
 
+/// The workflow without display-only fields (pos, color, via) and without the fixed how-to text.
+fn lean(w: &Workflow) -> Value {
+    let mut v = serde_json::to_value(w).unwrap_or(Value::Null);
+    if let Some(o) = v.as_object_mut() {
+        o.remove("howToFollow");
+        for n in o.get_mut("nodes").and_then(|x| x.as_array_mut()).into_iter().flatten() {
+            n.as_object_mut().map(|n| n.remove("pos"));
+        }
+        for e in o.get_mut("edges").and_then(|x| x.as_array_mut()).into_iter().flatten() {
+            if let Some(e) = e.as_object_mut() {
+                e.remove("color");
+                e.remove("via");
+            }
+        }
+    }
+    v
+}
+
 impl Ctx {
-    fn use_project(&mut self, id: String) -> R {
-        self.store.meta(&id)?;
-        let _ = self.store.set_last_used(&id);
-        self.project = Some(id.clone());
-        Ok(json!({ "id": id }))
+    pub fn new() -> Ctx {
+        Ctx { home: home(), path: None }
     }
 
-    /// Selected project, auto-creating/selecting "default" if none.
-    fn pid(&mut self) -> Result<String, NothError> {
-        if let Some(p) = &self.project {
+    fn target(&mut self) -> Result<PathBuf, NothError> {
+        if let Some(p) = &self.path {
             return Ok(p.clone());
         }
-        let id = match self.store.meta("default") {
-            Ok(m) => m.id,
-            Err(_) => self.store.create("default")?.id,
-        };
-        self.use_project(id.clone())?;
-        Ok(id)
+        if let Some(p) = state(&self.home).current.filter(|p| p.is_file()) {
+            return Ok(p);
+        }
+        let p = new_untitled(&self.home)?;
+        set_current(&self.home, &p)?;
+        Ok(p)
     }
 
     pub fn call(&mut self, name: &str, a: &Value) -> R {
         match name {
-            "proj" => match arg_str(a, "op")? {
-                "ls" => Ok(json!(self.store.list()?.into_iter().map(|m| json!({ "id": m.id, "name": m.name })).collect::<Vec<_>>())),
-                "new" => {
-                    let m = self.store.create(arg_str(a, "name")?)?;
-                    self.use_project(m.id)
-                }
-                "use" => {
-                    let want = arg_str(a, "name")?;
-                    let id = self.store.list()?.into_iter().find(|m| m.id == want || m.name == want).map(|m| m.id)
-                        .ok_or_else(|| NothError::NotFound(want.into()))?;
-                    self.use_project(id)
-                }
-                o => Err(NothError::Invalid(format!("op {o}"))),
-            },
+            "file" => self.file(a),
             "get" => {
-                let p = self.pid()?;
-                if let Some(since) = a.get("since").and_then(|v| v.as_u64()) {
-                    let ev = self.store.events_since(&p, since)?;
-                    let seq = ev.last().map(|e| e.seq).unwrap_or(since);
-                    return Ok(json!({ "seq": seq, "ev": ev }));
+                let p = self.target()?;
+                let w = load(&p)?;
+                if a.get("as").and_then(|v| v.as_str()) == Some("steps") {
+                    return Ok(json!({ "steps": steps(&w), "how": noth_core::how::HOW_TO_FOLLOW }));
                 }
-                let g = self.store.load(&p)?;
                 if let Some(id) = a.get("id").and_then(|v| v.as_str()) {
-                    return Ok(serde_json::to_value(g.node(id).ok_or_else(|| NothError::NotFound(id.into()))?)?);
+                    let n = w.node(id).ok_or_else(|| NothError::NotFound(format!("node {id}")))?;
+                    let mut nv = serde_json::to_value(n)?;
+                    nv.as_object_mut().map(|o| o.remove("pos"));
+                    let edges: Vec<Value> = w
+                        .edges
+                        .iter()
+                        .filter(|e| e.from.0 == id || e.to.0 == id)
+                        .map(|e| json!({ "id": e.id, "from": e.from, "to": e.to, "type": e.ty }))
+                        .collect();
+                    return Ok(json!({ "node": nv, "edges": edges }));
                 }
-                Ok(json!({ "seq": g.seq, "nodes": g.nodes, "edges": g.edges, "ready": ready(&g), "drift": open_count(&g) }))
+                Ok(lean(&w))
             }
             "put" => {
-                let p = self.pid()?;
                 let req: PutReq = serde_json::from_value(a.clone())?;
-                let (res, seq) = self.store.mutate(&p, Actor::Ai, |g, ev| ops::put(g, req, Actor::Ai, ev))?;
-                Ok(json!({ "map": res.map, "seq": seq }))
+                let p = self.target()?;
+                let ids = mutate(&p, |w| put(w, req))?;
+                Ok(json!({ "ids": ids }))
             }
-            "set" => {
-                let p = self.pid()?;
-                let ((), seq) = match a.get("items") {
-                    Some(v) => {
-                        let items: Vec<SetReq> = serde_json::from_value(v.clone())?;
-                        self.store.mutate(&p, Actor::Ai, |g, ev| ops::set_batch(g, items, Actor::Ai, ev))?
+            "del" => {
+                let ids = ids_of(a.get("ids").unwrap_or(&Value::Null))?;
+                let p = self.target()?;
+                let removed = mutate(&p, |w| del(w, &ids))?;
+                Ok(json!({ "removed": removed }))
+            }
+            _ => Err(NothError::Invalid(format!("unknown tool {name}"))),
+        }
+    }
+
+    fn file(&mut self, a: &Value) -> R {
+        match arg_str(a, "op")? {
+            "cur" => {
+                let p = self.target()?;
+                let w = load(&p)?;
+                Ok(json!({ "path": p, "name": w.name }))
+            }
+            "recent" => Ok(json!(state(&self.home).recent)),
+            "open" => {
+                let p = PathBuf::from(arg_str(a, "path")?);
+                let w = load(&p)?;
+                set_current(&self.home, &p)?;
+                self.path = Some(p.clone());
+                Ok(json!({ "path": p, "name": w.name, "nodes": w.nodes.len() }))
+            }
+            "new" => {
+                let p = match a.get("path").and_then(|v| v.as_str()) {
+                    Some(s) => {
+                        let p = PathBuf::from(s);
+                        if p.exists() {
+                            return Err(NothError::Invalid(format!("{s} already exists; use op=open")));
+                        }
+                        let name = a.get("name").and_then(|v| v.as_str()).map(String::from).unwrap_or_else(|| {
+                            p.file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| "Workflow".into())
+                        });
+                        save(&p, &mut Workflow::empty(&name))?;
+                        p
                     }
                     None => {
-                        let r: SetReq = serde_json::from_value(a.clone())?;
-                        self.store.mutate(&p, Actor::Ai, |g, ev| ops::set(g, r, Actor::Ai, ev))?
+                        let p = new_untitled(&self.home)?;
+                        if let Some(n) = a.get("name").and_then(|v| v.as_str()) {
+                            let mut w = load(&p)?;
+                            w.name = n.into();
+                            save(&p, &mut w)?;
+                        }
+                        p
                     }
                 };
-                Ok(json!({ "seq": seq }))
+                set_current(&self.home, &p)?;
+                self.path = Some(p.clone());
+                Ok(json!({ "path": p, "untitled": file::is_untitled(&self.home, &p) }))
             }
-            "start" | "stop" => {
-                let p = self.pid()?;
-                let ids = ids_of(&a["id"])?;
-                let ((), seq) = self.store.mutate(&p, Actor::Ai, |g, ev| {
-                    if name == "start" { ops::start(g, ids, Actor::Ai, ev) } else { ops::stop(g, ids, Actor::Ai, ev) }
-                })?;
-                Ok(json!({ "seq": seq }))
-            }
-            "pick" => {
-                let p = self.pid()?;
-                let id = arg_str(a, "id")?.to_string();
-                let to = ids_of(&a["to"])?;
-                let ((), seq) = self.store.mutate(&p, Actor::Ai, |g, ev| ops::pick(g, &id, to, Actor::Ai, ev))?;
-                Ok(json!({ "seq": seq }))
-            }
-            "ask" => {
-                let p = self.pid()?;
-                let id = arg_str(a, "id")?.to_string();
-                let q = arg_str(a, "q")?.to_string();
-                let ((), seq) = self.store.mutate(&p, Actor::Ai, |g, ev| ops::ask(g, &id, &q, Actor::Ai, ev))?;
-                let wait = a.get("wait").and_then(|v| v.as_u64()).unwrap_or(0).min(300);
-                if wait == 0 {
-                    return Ok(json!({ "seq": seq }));
-                }
-                let end = Instant::now() + Duration::from_secs(wait);
-                while Instant::now() < end {
-                    std::thread::sleep(Duration::from_millis(500));
-                    let g = self.store.load(&p)?;
-                    if let Some(n) = g.node(&id) {
-                        if !n.a.is_empty() {
-                            return Ok(json!({ "a": n.a }));
-                        }
-                    }
-                }
-                Ok(json!({ "a": null, "timeout": true }))
-            }
-            "commit" => {
-                let p = self.pid()?;
-                let c = self.store.commit(&p, arg_str(a, "m")?, Actor::Ai)?;
-                Ok(json!({ "c": c.c, "seq": c.seq }))
-            }
-            other => Err(NothError::NotFound(format!("tool {other}"))),
+            op => Err(NothError::Invalid(format!("unknown op {op}"))),
         }
     }
 }
