@@ -138,6 +138,23 @@ class Run {
     return undefined;
   }
 
+  /** Decision: send the value to every output wired to it, else to "else"; then ON on "done". */
+  route(n: WNode, st: NState, f: Flight): boolean {
+        const rules = n.rules ?? [];
+        const hit = f.value === null ? [] : rules.filter((r) => r.when.some((w) => matches(w, f.value)));
+        // value sent: the rule's own, else the output port's, else what was received
+        const portVal = (out: string) => n.out?.find((p) => p.id === out)?.value;
+        const send = (out: string, own?: Val) => this.emit(n.id, out, own ?? portVal(out) ?? f.value, false);
+        if (hit.length) for (const r of hit) send(r.out, r.send);
+        else if (f.value === null && rules.length) {
+          const r = pick(rules, this.rng);
+          send(r.out, r.send);
+        } else if (n.out?.some((p) => p.id === "else")) send("else");
+        st.status = "done";
+        if (n.out?.some((p) => p.id === "done")) this.emit(n.id, "done", true, true);
+        return true;
+  }
+
   /** Deliver one arrival. Returns false when the run was stopped. */
   deliver(f: Flight, touched: Map<string, boolean>): boolean {
     const e = this.wf.edges.find((x) => x.id === f.edge);
@@ -157,6 +174,7 @@ class Run {
     }
     switch (n.kind) {
       case "task":
+      case "decision":
         if (port === "en") {
           st.enabled = f.value === true;
           if (!st.enabled) { st.status = "off"; st.until = undefined; st.queued = undefined; }
@@ -164,23 +182,10 @@ class Run {
           return true;
         }
         if (!st.enabled) return true;
+        if (n.kind === "decision") return this.route(n, st, f);
         if (st.status === "run") st.queued = { v: f.value };
         else this.startTask(n, f.value);
         return true;
-      case "decision": {
-        const rules = n.rules ?? [];
-        const hit = f.value === null ? [] : rules.filter((r) => r.when.some((w) => matches(w, f.value)));
-        // value sent: the rule's own, else the output port's, else what was received
-        const portVal = (out: string) => n.out?.find((p) => p.id === out)?.value;
-        const send = (out: string, own?: Val) => this.emit(n.id, out, own ?? portVal(out) ?? f.value, false);
-        if (hit.length) for (const r of hit) send(r.out, r.send);
-        else if (f.value === null && rules.length) {
-          const r = pick(rules, this.rng);
-          send(r.out, r.send);
-        } else if (n.out?.some((p) => p.id === "else")) send("else");
-        st.status = "done";
-        return true;
-      }
       case "and": {
         st.got[port] = f.value;
         const wired = (n.in ?? []).filter((p) => this.wf.edges.some((x) => x.to[0] === n.id && x.to[1] === p.id));
