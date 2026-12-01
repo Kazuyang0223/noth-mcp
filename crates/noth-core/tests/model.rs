@@ -22,8 +22,8 @@ fn node_new_uses_kind_defaults() {
     let n = Node::new(Kind::Task, "n1".into());
     let ins: Vec<_> = n.ins.iter().map(|p| p.id.as_str()).collect();
     let outs: Vec<_> = n.outs.iter().map(|p| p.id.as_str()).collect();
-    assert_eq!(ins, ["i1", "en"]);
-    assert_eq!(outs, ["o1", "done"]);
+    assert_eq!(ins, ["en", "i1"], "enable on top");
+    assert_eq!(outs, ["done", "o1"], "done on top");
     let d = Node::new(Kind::Decision, "n2".into());
     assert!(d.outs.iter().any(|p| p.id == "else"));
 }

@@ -100,11 +100,11 @@ textarea, input[type="text"], input:not([type]) { user-select: text; }
 
 .node {
   --c: var(--todo);
-  width: 230px; padding: 0 0 6px; border-radius: var(--radius); background: var(--surface);
+  width: max-content; min-width: 230px; max-width: 560px; padding: 0 0 6px; border-radius: var(--radius); background: var(--surface);
   border: 1.5px solid color-mix(in srgb, var(--c) 55%, transparent); color: var(--text); position: relative;
   transition: border-color 200ms, box-shadow 200ms, opacity 200ms;
 }
-.node.small { width: 150px; }
+.node.small { min-width: 150px; }
 .node.selected { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 45%, transparent); }
 .node.s-run { --c: var(--run); box-shadow: 0 0 18px rgba(155, 107, 255, 0.55); }
 .anim .node.s-run { animation: pulse 1.6s ease-in-out infinite; }
@@ -121,7 +121,7 @@ textarea, input[type="text"], input:not([type]) { user-select: text; }
   border-bottom: 1px solid var(--line); margin-bottom: 0;
 }
 .node .glyph { color: var(--c); width: 14px; text-align: center; flex: none; }
-.node .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.node .title { font-weight: 600; white-space: nowrap; flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .node .id { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
 .node .prow { height: 22px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-size: 11px; color: var(--muted); gap: 8px; }
 .node .prow .pin, .node .prow .pout { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 50%; }
@@ -286,7 +286,6 @@ h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .empty b { display: block; color: var(--text); font-size: 15px; margin-bottom: 6px; }
 
 /* ---------- v2.1: decision routes, gate ---------- */
-.node.k-decision { width: 270px; }
 .node .routes { position: relative; }
 .node .routes .fan { position: absolute; left: 0; top: 0; overflow: visible; }
 .node .routes .fan path { fill: none; stroke: var(--accent); stroke-width: 1.4; opacity: 0.8; }
@@ -303,7 +302,7 @@ h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .node.s-wait { --c: var(--ask); box-shadow: 0 0 12px rgba(255, 159, 46, 0.4); }
 
 /* ---------- v2.2: decision wiring board, frames ---------- */
-.node.k-decision { width: 290px; }
+.node.k-decision { min-width: 290px; }
 .node .muted, .muted { color: var(--muted); }
 .board { position: relative; margin-top: 2px; }
 .board-wires { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
@@ -341,3 +340,15 @@ h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .frame-title b { color: color-mix(in srgb, var(--fc) 40%, #fff); }
 .frame-note { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .frame-count { margin-left: auto; font-size: 10px; color: var(--muted); background: var(--surface-2); border-radius: 6px; padding: 0 6px; }
+
+/* ---------- v2.3 ---------- */
+/* The node grows with its title; the "do" preview must not widen it. */
+.node .do { width: 0; min-width: calc(100% - 20px); }
+/* Frames resize from any edge (wide invisible grab strips) and, when selected, from the corners. */
+.react-flow__node-frame .react-flow__resize-control.line { border-color: transparent !important; background: transparent; }
+.react-flow__node-frame .react-flow__resize-control.line.left,
+.react-flow__node-frame .react-flow__resize-control.line.right { width: 12px; border: 0; }
+.react-flow__node-frame .react-flow__resize-control.line.top,
+.react-flow__node-frame .react-flow__resize-control.line.bottom { height: 12px; border: 0; }
+.react-flow__node-frame .react-flow__resize-control.line:hover { background: color-mix(in srgb, var(--accent) 25%, transparent); }
+.react-flow__node-frame:not(.selected) .react-flow__resize-control.handle { opacity: 0; }

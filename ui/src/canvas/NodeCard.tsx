@@ -43,9 +43,11 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
   const sim = useSim((s) => s.state.nodes[id]);
   const status = sim?.status ?? "idle";
   const lit = n.kind === "memory" ? sim?.mem : isLogic(n.kind) ? sim?.on : undefined;
-  const ins = n.in ?? [];
+  // enable / done always sit on top (older files may list them later).
+  const top = (id: string) => (p: Port) => (p.id === id ? 0 : 1);
+  const ins = [...(n.in ?? [])].sort((a, b) => top("en")(a) - top("en")(b));
   // Decision: "else" is always listed first.
-  const outs = n.kind === "decision" ? [...(n.out ?? [])].sort((a, b) => (a.id === "else" ? -1 : b.id === "else" ? 1 : 0)) : n.out ?? [];
+  const outs = n.kind === "decision" ? [...(n.out ?? [])].sort((a, b) => (a.id === "else" ? -1 : b.id === "else" ? 1 : 0)) : [...(n.out ?? [])].sort((a, b) => top("done")(a) - top("done")(b));
   const rows = Math.max(ins.length, outs.length, 1);
   const def = KINDS[n.kind];
   const small = n.kind !== "task" && n.kind !== "decision";

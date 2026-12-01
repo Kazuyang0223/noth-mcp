@@ -1,7 +1,7 @@
 {
   "task": {
-    "in": [{ "id": "i1", "type": "sig" }, { "id": "en", "type": "bool", "name": "enable" }],
-    "out": [{ "id": "o1", "type": "sig" }, { "id": "done", "type": "bool", "name": "done" }],
+    "in": [{ "id": "en", "type": "bool", "name": "enable" }, { "id": "i1", "type": "sig" }],
+    "out": [{ "id": "done", "type": "bool", "name": "done" }, { "id": "o1", "type": "sig" }],
     "addIn": "sig", "addOut": "sig", "mode": "all"
   },
   "decision": {

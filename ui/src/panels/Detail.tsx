@@ -246,11 +246,11 @@ function EdgeFields({ id }: { id: string }) {
 export function Detail() {
   const drag = useDraggable();
   const t = useT();
-  const sel = useStore((s) => s.sel);
-  const setSel = useStore((s) => s.setSel);
-  const n = useDoc((s) => (sel.nodes.length === 1 ? s.wf.nodes.find((x) => x.id === sel.nodes[0]) : undefined));
-  const frame = useDoc((s) => (sel.nodes.length === 1 ? s.wf.frames?.find((x) => x.id === sel.nodes[0]) : undefined));
-  const edgeId = !n && !frame && sel.edges.length === 1 && sel.nodes.length === 0 ? sel.edges[0] : undefined;
+  const open = useStore((s) => s.detail);
+  const setDetail = useStore((s) => s.setDetail);
+  const n = useDoc((s) => (open ? s.wf.nodes.find((x) => x.id === open) : undefined));
+  const frame = useDoc((s) => (open ? s.wf.frames?.find((x) => x.id === open) : undefined));
+  const edgeId = useDoc((s) => (open && !n && !frame && s.wf.edges.some((e) => e.id === open) ? open : undefined));
   if (!n && !frame && !edgeId) return null;
 
   return (
@@ -261,7 +261,7 @@ export function Detail() {
         <span className="badge">{n ? n.id : frame ? frame.id : edgeId}</span>
         <span className="badge">{n ? t(`kind.${n.kind}`) : frame ? t("kind.frame") : t("detail.edge")}</span>
         <span className="spacer" />
-        <button className="icon-btn" onClick={() => setSel({ nodes: [], edges: [] })} aria-label={t("detail.close")}>✕</button>
+        <button className="icon-btn" onClick={() => setDetail(null)} aria-label={t("detail.close")}>✕</button>
       </header>
       {n ? <NodeFields n={n} /> : frame ? <FrameFields id={frame.id} /> : <EdgeFields id={edgeId!} />}
     </div>
