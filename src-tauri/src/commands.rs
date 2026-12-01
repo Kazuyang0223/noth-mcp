@@ -1,11 +1,9 @@
-//! Tauri commands: thin wrappers over noth-core. Every UI write is attributed to `user`.
-use noth_core::drift::open_count;
-use noth_core::engine::ready;
-use noth_core::history::{diff, replay, Commit, Diff, Event};
-use noth_core::model::{Actor, Graph};
-use noth_core::ops::{self, PutReq, PutRes, SetReq};
-use noth_core::store::{ProjectMeta, Store};
+//! Tauri commands: open/save workflow files. Validation and writing live in noth-core.
+use crate::watcher::FileWatch;
+use noth_core::file::{self, is_untitled, load, new_untitled, save, save_checked, set_current, state, Saved};
+use noth_core::model::Workflow;
 use serde::Serialize;
+use std::path::{Path, PathBuf};
 use tauri::State;
 
 type R<T> = Result<T, String>;
@@ -13,107 +11,107 @@ fn e<E: std::fmt::Display>(x: E) -> String {
     x.to_string()
 }
 
+pub struct Home(pub PathBuf);
+
 #[derive(Serialize)]
-pub struct GraphView {
-    graph: Graph,
-    ready: Vec<String>,
-    drift: usize,
-    commits: Vec<Commit>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    diff: Option<Diff>,
+pub struct Opened {
+    path: String,
+    wf: Workflow,
+    untitled: bool,
+    recent: Vec<String>,
 }
 
-fn view(s: &Store, id: &str, g: Graph, d: Option<Diff>) -> R<GraphView> {
-    Ok(GraphView {
-        ready: ready(&g).into_iter().collect(),
-        drift: open_count(&g),
-        commits: s.commits(id).map_err(e)?,
-        graph: g,
-        diff: d,
+fn opened(home: &Path, fw: &FileWatch, path: &Path) -> R<Opened> {
+    let text = file::read_retry(path).map_err(|x| format!("{}: {x}", path.display()))?;
+    let wf = noth_core::validate::parse(&text).map_err(e)?;
+    let st = set_current(home, path).map_err(e)?;
+    fw.follow(path, text);
+    Ok(Opened {
+        path: path.to_string_lossy().into_owned(),
+        wf,
+        untitled: is_untitled(home, path),
+        recent: st.recent.iter().map(|p| p.to_string_lossy().into_owned()).collect(),
     })
 }
 
+/// Opens the last file if it still loads, otherwise a new untitled one. Stale untitled buffers are removed.
 #[tauri::command]
-pub async fn list_projects(s: State<'_, Store>) -> R<Vec<ProjectMeta>> {
-    s.list().map_err(e)
+pub async fn wf_boot(h: State<'_, Home>, fw: State<'_, FileWatch>) -> R<Opened> {
+    let cur = state(&h.0).current.filter(|p| load(p).is_ok());
+    if let Ok(rd) = std::fs::read_dir(h.0.join("untitled")) {
+        for f in rd.flatten() {
+            if Some(f.path()) != cur {
+                let _ = std::fs::remove_file(f.path());
+            }
+        }
+    }
+    let p = match cur {
+        Some(p) => p,
+        None => new_untitled(&h.0).map_err(e)?,
+    };
+    opened(&h.0, &fw, &p)
 }
 
 #[tauri::command]
-pub async fn create_project(s: State<'_, Store>, name: String) -> R<ProjectMeta> {
-    s.create(&name).map_err(e)
+pub async fn wf_new(h: State<'_, Home>, fw: State<'_, FileWatch>) -> R<Opened> {
+    let p = new_untitled(&h.0).map_err(e)?;
+    opened(&h.0, &fw, &p)
 }
 
 #[tauri::command]
-pub async fn load(s: State<'_, Store>, id: String) -> R<GraphView> {
-    let g = s.load(&id).map_err(e)?;
-    view(&s, &id, g, None)
+pub async fn wf_open(h: State<'_, Home>, fw: State<'_, FileWatch>, path: String) -> R<Opened> {
+    opened(&h.0, &fw, Path::new(&path))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SaveRes {
+    Saved(Workflow),
+    /// The file changed on disk (the AI wrote it) since the app last saw it: nothing was written.
+    /// The UI merges this version in and saves again.
+    Conflict(Workflow),
 }
 
 #[tauri::command]
-pub async fn put(s: State<'_, Store>, id: String, req: PutReq) -> R<PutRes> {
-    s.mutate(&id, Actor::User, |g, ev| ops::put(g, req, Actor::User, ev)).map(|r| r.0).map_err(e)
+pub async fn wf_save(fw: State<'_, FileWatch>, path: String, mut wf: Workflow) -> R<SaveRes> {
+    let expected = fw.cur.lock().unwrap().last.clone();
+    match save_checked(Path::new(&path), &mut wf, &expected).map_err(e)? {
+        Saved::Ok(text) => {
+            fw.wrote(text);
+            Ok(SaveRes::Saved(wf))
+        }
+        Saved::Conflict(disk) => {
+            let theirs = noth_core::validate::parse(&disk).map_err(e)?;
+            fw.wrote(disk);
+            Ok(SaveRes::Conflict(theirs))
+        }
+    }
 }
 
 #[tauri::command]
-pub async fn set(s: State<'_, Store>, id: String, req: SetReq) -> R<()> {
-    s.mutate(&id, Actor::User, |g, ev| ops::set(g, req, Actor::User, ev)).map(|_| ()).map_err(e)
+pub async fn wf_save_as(h: State<'_, Home>, fw: State<'_, FileWatch>, from: String, to: String, mut wf: Workflow) -> R<Opened> {
+    let to = PathBuf::from(to);
+    save(&to, &mut wf).map_err(e)?;
+    let from = PathBuf::from(from);
+    if is_untitled(&h.0, &from) && from != to {
+        let _ = std::fs::remove_file(&from);
+    }
+    opened(&h.0, &fw, &to)
 }
 
+/// Throws away an untitled buffer (no-op for real files).
 #[tauri::command]
-pub async fn pick(s: State<'_, Store>, id: String, node: String, to: Vec<String>) -> R<()> {
-    s.mutate(&id, Actor::User, |g, ev| ops::pick(g, &node, to, Actor::User, ev)).map(|_| ()).map_err(e)
+pub async fn wf_discard(h: State<'_, Home>, path: String) -> R<()> {
+    let p = PathBuf::from(path);
+    if is_untitled(&h.0, &p) {
+        let _ = std::fs::remove_file(p);
+    }
+    Ok(())
 }
 
-#[tauri::command]
-pub async fn answer(s: State<'_, Store>, id: String, node: String, a: String) -> R<()> {
-    s.mutate(&id, Actor::User, |g, ev| ops::answer(g, &node, &a, Actor::User, ev)).map(|_| ()).map_err(e)
-}
-
-#[tauri::command]
-pub async fn commit(s: State<'_, Store>, id: String, m: String) -> R<Commit> {
-    s.commit(&id, &m, Actor::User).map_err(e)
-}
-
-#[tauri::command]
-pub async fn history(s: State<'_, Store>, id: String) -> R<Vec<Event>> {
-    s.events_since(&id, 0).map_err(e)
-}
-
-/// Read-only graph as of `seq`, with a diff against the live graph.
-#[tauri::command]
-pub async fn graph_at(s: State<'_, Store>, id: String, seq: u64) -> R<GraphView> {
-    let ev = s.events_since(&id, 0).map_err(e)?;
-    let old = replay(&ev, seq).map_err(e)?;
-    let now = s.load(&id).map_err(e)?;
-    let d = diff(&old, &now);
-    view(&s, &id, old, Some(d))
-}
-
-#[tauri::command]
-pub async fn export(s: State<'_, Store>, id: String, path: String) -> R<()> {
-    std::fs::write(path, s.export(&id).map_err(e)?).map_err(e)
-}
-
-#[tauri::command]
-pub async fn import(s: State<'_, Store>, path: String) -> R<ProjectMeta> {
-    let text = std::fs::read_to_string(&path).map_err(|_| "file is not readable UTF-8 JSON".to_string())?;
-    s.import(&text).map_err(e)
-}
-
-/// Path of the bundled MCP server (installed next to NOTH.exe).
 #[tauri::command]
 pub async fn mcp_path() -> R<String> {
     let exe = std::env::current_exe().map_err(e)?;
     let name = if cfg!(windows) { "noth-mcp.exe" } else { "noth-mcp" };
     Ok(exe.parent().unwrap().join(name).to_string_lossy().into_owned())
-}
-
-#[tauri::command]
-pub async fn start(s: State<'_, Store>, id: String, nodes: Vec<String>) -> R<()> {
-    s.mutate(&id, Actor::User, |g, ev| ops::start(g, nodes, Actor::User, ev)).map(|_| ()).map_err(e)
-}
-
-#[tauri::command]
-pub async fn stop(s: State<'_, Store>, id: String, nodes: Vec<String>) -> R<()> {
-    s.mutate(&id, Actor::User, |g, ev| ops::stop(g, nodes, Actor::User, ev)).map(|_| ()).map_err(e)
 }

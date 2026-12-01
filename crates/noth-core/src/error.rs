@@ -6,16 +6,10 @@ pub enum NothError {
     Json(String),
     #[error("not found: {0}")]
     NotFound(String),
-    #[error("nodes and edges cannot be deleted; disable them instead")]
-    Delete,
-    #[error("flow cycle: {0}")]
-    Cycle(String),
     #[error("invalid: {0}")]
     Invalid(String),
     #[error("io: {0}")]
     Io(String),
-    #[error("project is locked")]
-    Lock,
 }
 
 impl From<std::io::Error> for NothError {

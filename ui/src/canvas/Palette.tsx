@@ -1,27 +1,25 @@
 import { useEffect, useState } from "react";
 import { useReactFlow } from "@xyflow/react";
-import { api } from "../api";
-import { useStore, useT } from "../store";
-import type { NodeKind } from "../types";
-import { nodeSize } from "./layout";
+import { addNode, useDoc } from "../model/doc";
+import type { Kind } from "../model/types";
+import { useT } from "../store";
+import { GLYPH } from "./NodeCard";
 
-const ITEMS: { k: NodeKind; glyph: string }[] = [
-  { k: "task", glyph: "▭" },
-  { k: "branch", glyph: "◇" },
-  { k: "and", glyph: "∧" },
-  { k: "or", glyph: "∨" },
+const GROUPS: { key: string; kinds: Kind[] }[] = [
+  { key: "flow", kinds: ["run", "task", "decision", "stop"] },
+  { key: "logic", kinds: ["and", "or", "not", "xor", "nor", "nand", "xnor"] },
+  { key: "signal", kinds: ["pulse", "memory"] },
 ];
 
 /**
- * Drag a node type onto the canvas. Uses pointer events rather than HTML5 drag-and-drop,
+ * Drag a node kind onto the canvas. Uses pointer events rather than HTML5 drag-and-drop,
  * because the Tauri window handles native file drops (which disables HTML5 DnD on Windows).
  */
 export function Palette() {
   const t = useT();
   const { screenToFlowPosition } = useReactFlow();
-  const pid = useStore((s) => s.pid);
-  const run = useStore((s) => s.run);
-  const [drag, setDrag] = useState<{ k: NodeKind; x: number; y: number } | null>(null);
+  const edit = useDoc((s) => s.edit);
+  const [drag, setDrag] = useState<{ k: Kind; x: number; y: number } | null>(null);
 
   useEffect(() => {
     if (!drag) return;
@@ -30,11 +28,9 @@ export function Palette() {
       const k = drag.k;
       setDrag(null);
       const el = document.elementFromPoint(e.clientX, e.clientY);
-      if (!pid || !el?.closest(".react-flow") || el.closest(".palette")) return;
+      if (!el?.closest(".react-flow") || el.closest(".palette")) return;
       const p = screenToFlowPosition({ x: e.clientX, y: e.clientY });
-      const { w, h } = nodeSize({ k });
-      const title = k === "task" ? t("new.task") : k === "branch" ? t("new.branch") : "";
-      run(api.put(pid, { nodes: [{ k, title, pos: [Math.round(p.x - w / 2), Math.round(p.y - h / 2)] }] }));
+      edit((w) => addNode(w, k, [p.x - 60, p.y - 20]));
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up, { once: true });
@@ -42,23 +38,25 @@ export function Palette() {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
     };
-  }, [drag?.k, pid]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [drag?.k]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
       <div className="palette">
-        {ITEMS.map((it) => (
-          <div
-            key={it.k}
-            className="item"
-            onPointerDown={(e) => { e.preventDefault(); setDrag({ k: it.k, x: e.clientX, y: e.clientY }); }}
-          >
-            <span className="glyph">{it.glyph}</span>
-            {t(`palette.${it.k}`)}
+        {GROUPS.map((g) => (
+          <div key={g.key} className="pgroup">
+            <div className="plabel">{t(`palette.${g.key}`)}</div>
+            {g.kinds.map((k) => (
+              <div key={k} className={`item k-${k}`}
+                onPointerDown={(e) => { e.preventDefault(); setDrag({ k, x: e.clientX, y: e.clientY }); }}>
+                <span className="glyph">{GLYPH[k]}</span>
+                {t(`kind.${k}`)}
+              </div>
+            ))}
           </div>
         ))}
       </div>
-      {drag && <div className="ghost" style={{ left: drag.x, top: drag.y }}>{t(`palette.${drag.k}`)}</div>}
+      {drag && <div className="ghost" style={{ left: drag.x, top: drag.y }}>{GLYPH[drag.k]} {t(`kind.${drag.k}`)}</div>}
     </>
   );
 }

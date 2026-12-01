@@ -1,65 +1,83 @@
-//! Watches `<root>/projects/*/log.jsonl` and emits `graph-changed` to the UI (debounced 50 ms).
-use notify::{RecursiveMode, Watcher};
+//! Watches the folder of the open workflow file. When the file changes on disk and the new content is
+//! not what the app itself last wrote (i.e. the AI wrote it through MCP), emits `file-changed`.
+use noth_core::model::Workflow;
+use noth_core::validate::parse;
+use notify::{RecommendedWatcher, RecursiveMode, Watcher};
 use serde::Serialize;
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::mpsc;
+use std::sync::{mpsc, Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
+#[derive(Default)]
+pub struct Cur {
+    pub path: Option<PathBuf>,
+    /// Exact text last loaded or written by the app; equal content is never reported as a change.
+    pub last: String,
+}
+
 #[derive(Serialize, Clone)]
 struct Changed {
-    project: String,
-    seq: u64,
-    by: String,
+    path: String,
+    wf: Workflow,
 }
 
-fn last_event(log: &Path) -> Option<(u64, String)> {
-    let s = std::fs::read_to_string(log).ok()?;
-    let line = s.lines().rev().find(|l| !l.trim().is_empty())?;
-    let v: serde_json::Value = serde_json::from_str(line).ok()?;
-    // Report the actor of the last non-sys event in the final batch when possible.
-    let by = s
-        .lines()
-        .rev()
-        .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
-        .take(50)
-        .find(|e| e["by"] != "sys")
-        .and_then(|e| e["by"].as_str().map(String::from))
-        .unwrap_or_else(|| "sys".into());
-    Some((v["seq"].as_u64()?, by))
+pub struct FileWatch {
+    pub cur: Arc<Mutex<Cur>>,
+    w: Mutex<Option<RecommendedWatcher>>,
+    dir: Mutex<Option<PathBuf>>,
 }
 
-pub fn start(app: AppHandle, root: PathBuf) {
-    std::thread::spawn(move || {
-        let (tx, rx) = mpsc::channel();
-        let Ok(mut w) = notify::recommended_watcher(tx) else { return };
-        if w.watch(&root, RecursiveMode::Recursive).is_err() {
+impl FileWatch {
+    pub fn start(app: AppHandle) -> FileWatch {
+        let cur: Arc<Mutex<Cur>> = Arc::default();
+        let (tx, rx) = mpsc::channel::<notify::Result<notify::Event>>();
+        let w = notify::recommended_watcher(tx).ok();
+        let c = cur.clone();
+        std::thread::spawn(move || loop {
+            let Ok(_) = rx.recv() else { return };
+            while rx.recv_timeout(Duration::from_millis(80)).is_ok() {}
+            let path = c.lock().unwrap().path.clone();
+            let Some(path) = path else { continue };
+            let Ok(text) = std::fs::read_to_string(&path) else { continue };
+            {
+                let mut g = c.lock().unwrap();
+                if g.path.as_ref() != Some(&path) || g.last == text {
+                    continue;
+                }
+                // Half-written or invalid content is skipped; the next valid write comes through.
+                let Ok(wf) = parse(&text) else { continue };
+                g.last = text;
+                let _ = app.emit("file-changed", Changed { path: path.to_string_lossy().into_owned(), wf });
+            }
+        });
+        FileWatch { cur, w: Mutex::new(w), dir: Mutex::new(None) }
+    }
+
+    /// Switch to a new current file whose content (as the app knows it) is `text`.
+    pub fn follow(&self, path: &Path, text: String) {
+        {
+            let mut g = self.cur.lock().unwrap();
+            g.path = Some(path.to_path_buf());
+            g.last = text;
+        }
+        let dir = path.parent().map(Path::to_path_buf);
+        let mut old = self.dir.lock().unwrap();
+        if *old == dir {
             return;
         }
-        loop {
-            let Ok(first) = rx.recv() else { return };
-            let mut dirty: HashSet<String> = HashSet::new();
-            let mut take = |ev: notify::Result<notify::Event>| {
-                if let Ok(ev) = ev {
-                    for p in ev.paths {
-                        if p.file_name().map(|n| n == "log.jsonl").unwrap_or(false) {
-                            if let Some(id) = p.parent().and_then(|d| d.file_name()) {
-                                dirty.insert(id.to_string_lossy().into_owned());
-                            }
-                        }
-                    }
-                }
-            };
-            take(first);
-            while let Ok(ev) = rx.recv_timeout(Duration::from_millis(50)) {
-                take(ev);
+        if let Some(w) = self.w.lock().unwrap().as_mut() {
+            if let Some(o) = old.as_ref() {
+                let _ = w.unwatch(o);
             }
-            for project in dirty {
-                if let Some((seq, by)) = last_event(&root.join(&project).join("log.jsonl")) {
-                    let _ = app.emit("graph-changed", Changed { project, seq, by });
-                }
+            if let Some(d) = dir.as_ref() {
+                let _ = w.watch(d, RecursiveMode::NonRecursive);
             }
         }
-    });
+        *old = dir;
+    }
+
+    pub fn wrote(&self, text: String) {
+        self.cur.lock().unwrap().last = text;
+    }
 }

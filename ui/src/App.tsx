@@ -1,68 +1,68 @@
-import { useEffect, useRef } from "react";
+import { useEffect } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
-import { api, onGraphChanged } from "./api";
-import { lastProject, useStore, useT } from "./store";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { onFileChanged } from "./api";
 import { Canvas } from "./canvas/Canvas";
+import { boot, externalChange, leaveForClose, newFile, openFile, save, saveAs } from "./file";
+import { useDoc } from "./model/doc";
 import { Detail } from "./panels/Detail";
-import { History } from "./panels/History";
 import { McpSetup, Settings } from "./panels/Settings";
+import { useSim } from "./sim/useSim";
+import { tNow, useStore } from "./store";
+import { Confirm } from "./ui/Confirm";
 import { TitleBar } from "./ui/TitleBar";
-import type { Changed } from "./types";
 
 let booted: Promise<void> | null = null;
-/** Runs once even under StrictMode's double effects (otherwise two "default" projects get created). */
-const boot = () => (booted ??= bootOnce());
+/** Runs once even under StrictMode's double effects. */
+const bootOnce = () => (booted ??= boot());
 
-async function bootOnce() {
-  const s = useStore.getState();
-  let projects = await api.listProjects();
-  if (projects.length === 0) {
-    await api.createProject("default");
-    projects = await api.listProjects();
-  }
-  useStore.setState({ projects });
-  const last = lastProject();
-  await s.open(projects.find((p) => p.id === last)?.id ?? projects[0].id);
-}
+let closing = false;
 
 export function App() {
-  const t = useT();
   const panel = useStore((s) => s.panel);
-  const past = useStore((s) => s.past);
   const toasts = useStore((s) => s.toasts);
-  const setPast = useStore((s) => s.setPast);
-  const busy = useRef(false);
 
   useEffect(() => {
-    boot().catch((e) => useStore.getState().toast(String(e), true));
-    // Events that arrive during a reload are queued (latest per project wins), never dropped.
-    const queue: Changed[] = [];
-    const handle = async (c: Changed) => {
-      const s = useStore.getState();
+    bootOnce();
+    const unFile = onFileChanged((c) => externalChange(c.path, c.wf));
+    const win = getCurrentWindow();
+    const unClose = win.onCloseRequested(async (e) => {
+      e.preventDefault();
+      if (closing) return;
+      closing = true;
       try {
-        if (!s.projects.some((p) => p.id === c.project)) await s.refreshProjects();
-        if (c.project !== s.pid) {
-          if (!(s.settings.follow && c.by === "ai")) return;
-          await s.open(c.project);
-        }
-        const before = new Map((useStore.getState().view?.graph.nodes ?? []).map((n) => [n.id, n.s]));
-        await useStore.getState().reload();
-        const after = useStore.getState().view?.graph.nodes ?? [];
-        const started = after.find((n) => n.s === "run" && before.get(n.id) !== "run");
-        if (started && c.by === "ai" && useStore.getState().settings.follow) useStore.getState().setFocus(started.id);
-      } catch (e) {
-        useStore.getState().toast(String(e), true);
+        if (await leaveForClose()) await win.destroy();
+      } finally {
+        closing = false;
       }
-    };
-    const un = onGraphChanged(async (c) => {
-      const i = queue.findIndex((q) => q.project === c.project);
-      if (i >= 0) queue[i] = c; else queue.push(c);
-      if (busy.current) return;
-      busy.current = true;
-      while (queue.length) await handle(queue.shift()!);
-      busy.current = false;
     });
-    return () => { un.then((f) => f()); };
+    const keys = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const k = e.key.toLowerCase();
+      if (k === "s") { e.preventDefault(); (e.shiftKey ? saveAs : save)(); }
+      else if (k === "o") { e.preventDefault(); openFile(); }
+      else if (k === "n") { e.preventDefault(); newFile(); }
+    };
+    window.addEventListener("keydown", keys);
+    return () => {
+      unFile.then((f) => f());
+      unClose.then((f) => f());
+      window.removeEventListener("keydown", keys);
+    };
+  }, []);
+
+  // Simulation clock.
+  useEffect(() => {
+    let raf = 0;
+    let last = performance.now();
+    const frame = (now: number) => {
+      const capped = useSim.getState().tick(useDoc.getState().wf, now - last);
+      if (capped) useStore.getState().toast(tNow("sim.capped"), true);
+      last = now;
+      raf = requestAnimationFrame(frame);
+    };
+    raf = requestAnimationFrame(frame);
+    return () => cancelAnimationFrame(raf);
   }, []);
 
   return (
@@ -71,17 +71,11 @@ export function App() {
         <TitleBar />
         <div className="main">
           <Canvas />
-          {past && (
-            <div className="banner">
-              {t("hist.viewing", { m: past.m })}
-              <button className="btn primary" onClick={() => setPast(null)}>{t("hist.back")}</button>
-            </div>
-          )}
           <Detail />
-          {panel === "history" && <History />}
         </div>
         {panel === "settings" && <Settings />}
         {panel === "mcp" && <McpSetup />}
+        <Confirm />
         <div className="toasts">
           {toasts.map((x) => <div key={x.id} className={`toast${x.err ? " err" : ""}`}>{x.text}</div>)}
         </div>

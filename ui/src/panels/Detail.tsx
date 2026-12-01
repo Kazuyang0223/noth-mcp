@@ -1,11 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { api } from "../api";
+import { addPort, patchEdge, patchNode, removeItems, useDoc } from "../model/doc";
+import type { Port, Rule, Val, WNode, Workflow } from "../model/types";
 import { useStore, useT } from "../store";
 import { Segmented } from "../ui/Switch";
-import type { Fields, GNode, Status } from "../types";
-
-const STATUSES: Status[] = ["todo", "run", "done", "err", "ask", "off"];
+import { BOOL, SIG, SWATCHES } from "../canvas/EdgeView";
 
 /**
  * Edit-in-place field. Saves on blur (and Enter for single-line). While focused, outside updates
@@ -13,8 +11,8 @@ const STATUSES: Status[] = ["todo", "run", "done", "err", "ask", "off"];
  * follows the stored value. Enter during IME composition (Japanese/Chinese input) is ignored.
  * Escape reverts.
  */
-export function Field({ value, onCommit, multiline, readOnly, placeholder }: {
-  value: string; onCommit: (v: string) => void; multiline?: boolean; readOnly?: boolean; placeholder?: string;
+export function Field({ value, onCommit, multiline, placeholder }: {
+  value: string; onCommit: (v: string) => void; multiline?: boolean; placeholder?: string;
 }) {
   const [draft, setDraft] = useState(value);
   const focused = useRef(false);
@@ -22,7 +20,6 @@ export function Field({ value, onCommit, multiline, readOnly, placeholder }: {
   useEffect(() => { if (!focused.current) setDraft(value); }, [value]);
   const common = {
     value: draft,
-    readOnly,
     placeholder,
     onFocus: () => { focused.current = true; cancel.current = false; },
     onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => setDraft(e.target.value),
@@ -40,13 +37,11 @@ export function Field({ value, onCommit, multiline, readOnly, placeholder }: {
   return multiline ? <textarea className="textarea" {...common} /> : <input className="input" {...common} />;
 }
 
-function Text({ n, f, multiline, readOnly, placeholder, save }: {
-  n: GNode; f: "title" | "body" | "result" | "err"; multiline?: boolean; readOnly: boolean; placeholder?: string;
-  save: (f: Fields) => void;
-}) {
-  return <Field key={`${n.id}:${f}`} value={n[f] ?? ""} multiline={multiline} readOnly={readOnly} placeholder={placeholder}
-    onCommit={(v) => save({ [f]: v })} />;
-}
+/** "a, b、c，d" → ["a","b","c","d"] (ASCII and full-width commas). */
+export const splitList = (s: string): Val[] => s.split(/[,、，]/).map((x) => x.trim()).filter(Boolean);
+const showVal = (v: Val) => (v === true ? "ON" : v === false ? "OFF" : String(v));
+const joinList = (vs?: Val[]) => (vs ?? []).map(showVal).join(", ");
+const optVal = (s: string): Val | undefined => (s.trim() === "" ? undefined : s.trim());
 
 type Pos = { x: number; y: number } | null;
 const POS_KEY = "noth.detailPos";
@@ -74,7 +69,7 @@ function useDraggable() {
     return () => window.removeEventListener("resize", fit);
   }, []);
   const onPointerDown = (e: React.PointerEvent<HTMLElement>) => {
-    if (e.button !== 0 || (e.target as HTMLElement).closest("button, input, textarea")) return;
+    if (e.button !== 0 || (e.target as HTMLElement).closest("button, input, textarea, select")) return;
     const el = ref.current, box = el?.parentElement;
     if (!el || !box) return;
     const r = el.getBoundingClientRect(), b = box.getBoundingClientRect();
@@ -95,124 +90,142 @@ function useDraggable() {
   return { ref, pos, onPointerDown, reset };
 }
 
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return <div className="field"><label>{label}</label><div>{children}</div></div>;
+}
+
+function NodeFields({ n }: { n: WNode }) {
+  const t = useT();
+  const edit = useDoc((s) => s.edit);
+  const patch = (f: Partial<WNode>) => edit((w) => patchNode(w, n.id, f));
+  const outs = n.out ?? [];
+  const sigOuts = outs.filter((p) => p.type !== "bool");
+  const setPort = (id: string, f: Partial<Port>) =>
+    patch({ out: outs.map((p) => (p.id === id ? Object.fromEntries(Object.entries({ ...p, ...f }).filter(([, v]) => v !== undefined && !(Array.isArray(v) && !v.length))) as unknown as Port : p)) });
+  const rules = n.rules ?? [];
+  const setRule = (i: number, f: Partial<Rule>) => patch({ rules: rules.map((r, j) => (j === i ? { ...r, ...f } : r)) });
+
+  return (
+    <>
+      <Row label={t("detail.title")}>
+        <Field key={`${n.id}:title`} value={n.title ?? ""} placeholder={t(`kind.${n.kind}`)} onCommit={(v) => patch({ title: v || undefined })} />
+      </Row>
+
+      {n.kind === "task" && (
+        <>
+          <Row label={t("detail.do")}>
+            <Field key={`${n.id}:do`} multiline value={n.do ?? ""} placeholder={t("detail.doHint")} onCommit={(v) => patch({ do: v || undefined })} />
+          </Row>
+          <Row label={t("detail.mode")}>
+            <Segmented value={n.mode ?? "all"} onChange={(mode) => patch({ mode })}
+              options={[{ v: "all", label: t("mode.all") }, { v: "match", label: t("mode.match") }]} />
+            <div className="hint" style={{ marginTop: 4 }}>{t(n.mode === "match" ? "mode.matchHint" : "mode.allHint")}</div>
+          </Row>
+          <Row label={t("detail.outputs")}>
+            <div className="ports">
+              {sigOuts.map((p) => (
+                <div className="port-row" key={p.id}>
+                  <span className="badge">{p.id}</span>
+                  {n.mode === "match" && (
+                    <Field key={`${n.id}:${p.id}:when`} value={joinList(p.when)} placeholder={t("detail.when")}
+                      onCommit={(v) => setPort(p.id, { when: splitList(v) })} />
+                  )}
+                  <Field key={`${n.id}:${p.id}:value`} value={p.value === undefined ? "" : showVal(p.value)} placeholder={t("detail.sendHint")}
+                    onCommit={(v) => setPort(p.id, { value: optVal(v) })} />
+                  <button className="icon-btn" title={t("port.remove")} onClick={() => edit((w) => removeItems(w, [`${n.id}.${p.id}`]))}>✕</button>
+                </div>
+              ))}
+              <button className="btn" onClick={() => edit((w) => addPort(w, n.id, "out"))}>＋ {t("port.addOut")}</button>
+            </div>
+          </Row>
+        </>
+      )}
+
+      {n.kind === "decision" && (
+        <Row label={t("detail.rules")}>
+          <div className="ports">
+            <div className="hint">{t("detail.rulesHint")}</div>
+            {rules.map((r, i) => (
+              <div className="port-row" key={i}>
+                <Field key={`${n.id}:r${i}:when`} value={joinList(r.when)} placeholder={t("detail.when")}
+                  onCommit={(v) => setRule(i, { when: splitList(v) })} />
+                <select className="input" style={{ width: 90 }} value={r.out} onChange={(e) => setRule(i, { out: e.target.value })}>
+                  {sigOuts.filter((p) => p.id !== "else").map((p) => <option key={p.id} value={p.id}>{p.id}</option>)}
+                </select>
+                <Field key={`${n.id}:r${i}:send`} value={r.send === undefined ? "" : showVal(r.send)} placeholder={t("detail.sendHint")}
+                  onCommit={(v) => setRule(i, { send: optVal(v) })} />
+                <button className="icon-btn" onClick={() => patch({ rules: rules.filter((_, j) => j !== i) })}>✕</button>
+              </div>
+            ))}
+            <div style={{ display: "flex", gap: 6 }}>
+              <button className="btn" disabled={!sigOuts.some((p) => p.id !== "else")}
+                onClick={() => patch({ rules: [...rules, { when: [], out: sigOuts.find((p) => p.id !== "else")!.id }] })}>＋ {t("detail.addRule")}</button>
+              <button className="btn" onClick={() => edit((w) => addPort(w, n.id, "out"))}>＋ {t("port.addOut")}</button>
+            </div>
+          </div>
+        </Row>
+      )}
+
+      {n.kind === "run" && (
+        <Row label={t("detail.signal")}>
+          <Segmented value={outs[0]?.type === "bool" ? "bool" : "sig"} options={[{ v: "sig", label: t("edgeType.sig") }, { v: "bool", label: "ON/OFF" }]}
+            onChange={(ty) => edit((w: Workflow) => {
+              // Changing the output type drops edges that no longer fit.
+              const cleared = removeItems(w, w.edges.filter((e) => e.from[0] === n.id).map((e) => e.id));
+              return patchNode(cleared, n.id, { out: [{ id: "o1", type: ty }] });
+            })} />
+          {outs[0]?.type !== "bool" && (
+            <div style={{ marginTop: 6 }}>
+              <Field key={`${n.id}:value`} value={n.value === undefined ? "" : showVal(n.value)} placeholder={t("detail.runValue")}
+                onCommit={(v) => patch({ value: optVal(v) })} />
+            </div>
+          )}
+        </Row>
+      )}
+    </>
+  );
+}
+
+function EdgeFields({ id }: { id: string }) {
+  const t = useT();
+  const e = useDoc((s) => s.wf.edges.find((x) => x.id === id));
+  const edit = useDoc((s) => s.edit);
+  if (!e) return null;
+  const color = e.color ?? (e.type === "bool" ? BOOL : SIG);
+  return (
+    <Row label={t("detail.color")}>
+      <div className="swatches">
+        {SWATCHES.map((c) => (
+          <button key={c} className={`sw${c === color ? " on" : ""}`} style={{ background: c }} onClick={() => edit((w) => patchEdge(w, id, { color: c }))} />
+        ))}
+        <input type="color" value={color} onChange={(x) => edit((w) => patchEdge(w, id, { color: x.target.value }))} />
+        <button className="btn" onClick={() => edit((w) => patchEdge(w, id, { color: undefined }))}>{t("edge.colorReset")}</button>
+      </div>
+      <div className="hint" style={{ marginTop: 6 }}>{t("edge.bendHint")}</div>
+    </Row>
+  );
+}
+
 export function Detail() {
   const drag = useDraggable();
   const t = useT();
-  const pid = useStore((s) => s.pid);
-  const past = useStore((s) => s.past);
-  const live = useStore((s) => s.view);
-  const view = past?.view ?? live;
-  const id = useStore((s) => s.selected);
-  const select = useStore((s) => s.select);
-  const run = useStore((s) => s.run);
-  const [answer, setAnswer] = useState("");
-  useEffect(() => setAnswer(""), [id]); // a draft answer belongs to one node
-  const n = view?.graph.nodes.find((x) => x.id === id);
-  if (!n || !pid) return null;
-  const readOnly = !!past;
-  const gate = n.k === "and" || n.k === "or";
-  const save = (f: Fields) => run(api.set(pid, n.id, f));
-  const outputs = view!.graph.edges.filter((e) => e.from === n.id && e.k === "flow" && e.on);
-  const title = (to: string) => view!.graph.nodes.find((x) => x.id === to)?.title || to;
+  const sel = useStore((s) => s.sel);
+  const setSel = useStore((s) => s.setSel);
+  const n = useDoc((s) => (sel.nodes.length === 1 ? s.wf.nodes.find((x) => x.id === sel.nodes[0]) : undefined));
+  const edgeId = !n && sel.edges.length === 1 && sel.nodes.length === 0 ? sel.edges[0] : undefined;
+  if (!n && !edgeId) return null;
 
   return (
     <div ref={drag.ref} className={`sheet${drag.pos ? " moved" : ""}`}
       style={drag.pos ? { left: drag.pos.x, top: drag.pos.y } : undefined}
-      onKeyDown={(e) => e.stopPropagation()}>
+      onKeyDown={(e) => { if (!(e.ctrlKey || e.metaKey)) e.stopPropagation(); }}>
       <header className="drag" onPointerDown={drag.onPointerDown} onDoubleClick={drag.reset} title={t("detail.dragHint")}>
-        <span className="badge">{n.id}</span>
-        <span className="badge">{t(`kind.${n.k}`)}</span>
-        <span className="hint">{t("detail.by")}: {n.by}</span>
+        <span className="badge">{n ? n.id : edgeId}</span>
+        <span className="badge">{n ? t(`kind.${n.kind}`) : t("detail.edge")}</span>
         <span className="spacer" />
-        <button className="icon-btn" onClick={() => select(null)} aria-label={t("detail.close")}>✕</button>
+        <button className="icon-btn" onClick={() => setSel({ nodes: [], edges: [] })} aria-label={t("detail.close")}>✕</button>
       </header>
-
-      {!gate && (
-        <div className="field"><label>{t("detail.title")}</label><Text n={n} f="title" readOnly={readOnly} save={save} /></div>
-      )}
-
-      <div className="field">
-        <label>{t("detail.status")}</label>
-        <div>
-          {gate || readOnly ? <span className="badge">{t(`status.${n.s}`)}</span> : (
-            <Segmented value={n.s} onChange={(s) => save({ s })}
-              options={STATUSES.map((s) => ({ v: s, label: t(`status.${s}`) }))} />
-          )}
-        </div>
-      </div>
-
-      {n.k === "branch" && (
-        <div className="field">
-          <label>{t("detail.mode")}</label>
-          <div>
-            <Segmented value={n.mode ?? "user"} onChange={(m) => !readOnly && run(api.put(pid, { nodes: [{ id: n.id, mode: m }] }))}
-              options={[{ v: "user", label: t("mode.user") }, { v: "ai", label: t("mode.ai") }]} />
-          </div>
-        </div>
-      )}
-
-      {n.k === "branch" && outputs.length > 0 && (
-        <div className="field">
-          <label>{t("detail.choose")}</label>
-          <div className="choices" style={{ marginTop: 0 }}>
-            {outputs.map((e) => (
-              <button key={e.id} disabled={readOnly} style={n.picked?.includes(e.to) ? { background: "rgba(255,159,46,0.25)" } : undefined}
-                onClick={() => run(api.pick(pid, n.id, [e.to]))}>
-                {e.label || title(e.to)}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {n.q && (
-        <div className="field">
-          <label>{t("detail.question")}</label>
-          <div>
-            <div style={{ color: "var(--ask)", paddingTop: 4 }}>{n.q}</div>
-            {n.a ? <div style={{ marginTop: 4 }}>→ {n.a}</div> : !readOnly && n.k !== "branch" && (
-              <div style={{ display: "flex", gap: 8, marginTop: 6 }}>
-                <input className="input" placeholder={t("detail.answer")} value={answer} onChange={(e) => setAnswer(e.target.value)}
-                  onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing && e.keyCode !== 229 && answer.trim()) { run(api.answer(pid, n.id, answer.trim())); setAnswer(""); } }} />
-                <button className="btn primary" disabled={!answer.trim()}
-                  onClick={() => { run(api.answer(pid, n.id, answer.trim())); setAnswer(""); }}>{t("detail.send")}</button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {!gate && (
-        <>
-          <div className="field"><label>{t("detail.body")}</label><Text n={n} f="body" multiline readOnly={readOnly} save={save} /></div>
-          <div className="field"><label>{t("detail.result")}</label><Text n={n} f="result" multiline readOnly={readOnly} save={save} /></div>
-          {(n.s === "err" || n.err) && (
-            <div className="field"><label>{t("detail.error")}</label><Text n={n} f="err" readOnly={readOnly} save={save} /></div>
-          )}
-          <div className="field">
-            <label>{t("detail.tags")}</label>
-            <Field key={`${n.id}:tags`} value={(n.tags ?? []).join(", ")} readOnly={readOnly} placeholder={t("detail.tagsHint")}
-              onCommit={(v) => {
-                // accept ASCII and full-width commas (common with Japanese/Chinese input)
-                const tags = v.split(/[,、，]/).map((s) => s.trim()).filter(Boolean);
-                if (tags.join(",") !== (n.tags ?? []).join(",")) save({ tags });
-              }} />
-          </div>
-          <div className="field">
-            <label>{t("detail.files")}</label>
-            <div className="files">
-              {(n.files ?? []).map((f) => (
-                <div key={f} className="file">
-                  {/* Reveal in Explorer rather than open: paths come from the AI and may be executables. */}
-                  <span onClick={() => run(revealItemInDir(f))}>📎 {f}</span>
-                  {!readOnly && <button className="icon-btn" style={{ height: 20 }} onClick={() => save({ files: (n.files ?? []).filter((x) => x !== f) })}>✕</button>}
-                </div>
-              ))}
-              <span className="hint">{t("detail.filesHint")}</span>
-            </div>
-          </div>
-        </>
-      )}
+      {n ? <NodeFields n={n} /> : <EdgeFields id={edgeId!} />}
     </div>
   );
 }

@@ -46,97 +46,78 @@ impl Drop for Mcp {
     fn drop(&mut self) { let _ = self.child.kill(); }
 }
 
-#[test]
-fn full_session() {
-    let d = tempfile::tempdir().unwrap();
-    let mut m = Mcp::start(d.path());
-    let init = m.req("initialize", json!({"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}));
-    assert_eq!(init["result"]["protocolVersion"], "2025-06-18");
-    assert_eq!(init["result"]["serverInfo"]["name"], "noth");
+fn init(m: &mut Mcp) {
+    let r = m.req("initialize", json!({"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}));
+    assert_eq!(r["result"]["serverInfo"]["name"], "noth");
     m.send(json!({"jsonrpc":"2.0","method":"notifications/initialized"}));
-
-    let list = m.req("tools/list", json!({}));
-    let tools = list["result"]["tools"].as_array().unwrap();
-    let names: Vec<_> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-    assert_eq!(names, vec!["proj", "get", "put", "set", "start", "stop", "pick", "ask", "commit"]);
-    let size = serde_json::to_string(&list["result"]).unwrap().len();
-    assert!(size < 2500, "tools/list is {size} bytes");
-
-    // no proj call first: auto-creates "default"
-    let (err, r) = m.call("put", json!({"nodes":[{"ref":"p","title":"Plan"},{"ref":"i","title":"Implement","after":["p"]},
-        {"ref":"v","title":"Verify","after":["p"]},{"ref":"g","k":"and","after":["i","v"]},
-        {"ref":"r","title":"Release","after":["g"]}]}));
-    assert!(!err, "{r}");
-    assert_eq!(r["map"]["g"], "n4");
-
-    let (err, _) = m.call("set", json!({"id":"n1","s":"done"}));
-    assert!(!err);
-    let (_, g) = m.call("get", json!({}));
-    assert_eq!(g["ready"], json!(["n2", "n3"]));
-    assert_eq!(g["nodes"].as_array().unwrap().len(), 5);
-    let raw = serde_json::to_string(&g).unwrap();
-    assert!(!raw.contains("\n") && !raw.contains("null"));
-
-    let (err, _) = m.call("set", json!({"items":[{"id":"n2","s":"done"},{"id":"n3","s":"done"}]}));
-    assert!(!err);
-    let (_, n) = m.call("get", json!({"id":"n4"}));
-    assert_eq!(n["s"], "done");
-    // batch whose items depend on each other must still replay identically (export → import)
-    m.call("put", json!({"nodes":[{"ref":"x","title":"X"},{"ref":"y","title":"Y","after":["x"]}]}));
-    let (err, _) = m.call("set", json!({"items":[{"id":"n6","s":"done"},{"id":"n7","s":"run"}]}));
-    assert!(!err);
-    let st = noth_core::store::Store::open(d.path().to_path_buf()).unwrap();
-    st.import(&st.export("default").unwrap()).expect("export of batch-set project must import");
-
-    let (err, r) = m.call("set", json!({"id":"n5","s":"ok"}));
-    assert!(err);
-    assert!(r["err"].is_string());
-
-    // start / stop by node id (single id or list)
-    m.call("put", json!({"nodes":[{"ref":"w","title":"W"}]}));
-    let (err, r) = m.call("start", json!({"id":"n8"}));
-    assert!(!err, "{r}");
-    let (_, n) = m.call("get", json!({"id":"n8"}));
-    assert_eq!(n["s"], "run");
-    let (err, _) = m.call("stop", json!({"id":["n8"]}));
-    assert!(!err);
-    let (_, n) = m.call("get", json!({"id":"n8"}));
-    assert_eq!(n["s"], "todo");
-    assert_eq!(n["paused"], true);
-    let (err, _) = m.call("start", json!({"id":"n4"}));
-    assert!(err, "gates cannot be started");
-
-    let (err, _) = m.call("commit", json!({"m":"plan"}));
-    assert!(!err);
-    let (_, since) = m.call("get", json!({"since": 1}));
-    assert!(since["ev"].as_array().unwrap().len() > 1);
-
-    let (_, ls) = m.call("proj", json!({"op":"ls"}));
-    assert_eq!(ls[0]["id"], "default");
-
-    let r = m.req("tools/call", json!({"name":"nope","arguments":{}}));
-    assert_eq!(r["result"]["isError"], true);
-    let r = m.req("bogus/method", json!({}));
-    assert_eq!(r["error"]["code"], -32601);
 }
 
 #[test]
-fn ask_wait_returns_answer() {
+fn tools_list_has_four() {
     let d = tempfile::tempdir().unwrap();
     let mut m = Mcp::start(d.path());
-    m.req("initialize", json!({"protocolVersion":"2025-06-18","capabilities":{}}));
-    m.call("proj", json!({"op":"new","name":"q"}));
-    m.call("put", json!({"nodes":[{"title":"Decide"}]}));
-    let home = d.path().to_path_buf();
-    let t = std::thread::spawn(move || {
-        std::thread::sleep(std::time::Duration::from_millis(800));
-        let s = noth_core::store::Store::open(home).unwrap();
-        s.mutate("q", noth_core::model::Actor::User, |g, ev| {
-            noth_core::ops::answer(g, "n1", "Yes", noth_core::model::Actor::User, ev)
-        }).unwrap();
-    });
-    let (err, r) = m.call("ask", json!({"id":"n1","q":"Ship?","wait":10}));
-    t.join().unwrap();
-    assert!(!err, "{r}");
-    assert_eq!(r["a"], "Yes");
+    init(&mut m);
+    let list = m.req("tools/list", json!({}));
+    let names: Vec<_> = list["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap().to_string()).collect();
+    assert_eq!(names, ["file", "get", "put", "del"]);
+}
+
+#[test]
+fn file_new_then_cur() {
+    let d = tempfile::tempdir().unwrap();
+    let mut m = Mcp::start(d.path());
+    init(&mut m);
+    let p = d.path().join("a.json");
+    let (e, v) = m.call("file", json!({"op":"new","path":p,"name":"A"}));
+    assert!(!e, "{v}");
+    let (_, cur) = m.call("file", json!({"op":"cur"}));
+    assert_eq!(cur["name"], "A");
+    assert_eq!(std::path::PathBuf::from(cur["path"].as_str().unwrap()), p);
+    let (_, rec) = m.call("file", json!({"op":"recent"}));
+    assert_eq!(rec.as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn put_then_get_steps() {
+    let d = tempfile::tempdir().unwrap();
+    let mut m = Mcp::start(d.path());
+    init(&mut m);
+    let (e, v) = m.call("put", json!({"nodes":[{"ref":"s","kind":"run","title":"Go"},{"ref":"a","title":"Build","do":"cargo build","after":["s"]}]}));
+    assert!(!e, "{v}");
+    assert_eq!(v["ids"]["a"], "n2");
+    let (_, g) = m.call("get", json!({}));
+    assert_eq!(g["nodes"].as_array().unwrap().len(), 2);
+    assert!(g.get("howToFollow").is_none(), "get omits howToFollow");
+    assert!(g["nodes"][1].get("pos").is_none(), "get omits display-only fields");
+    let (_, s) = m.call("get", json!({"as":"steps"}));
+    assert!(s["steps"].as_str().unwrap().contains("cargo build"));
+    assert!(s["how"].as_str().unwrap().contains("run"));
+    let (_, one) = m.call("get", json!({"id":"n2"}));
+    assert_eq!(one["node"]["title"], "Build");
+    assert_eq!(one["edges"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn del_cascades() {
+    let d = tempfile::tempdir().unwrap();
+    let mut m = Mcp::start(d.path());
+    init(&mut m);
+    m.call("put", json!({"nodes":[{"ref":"s","kind":"run"},{"ref":"a","title":"A","after":["s"]}]}));
+    let (e, v) = m.call("del", json!({"ids":["n2"]}));
+    assert!(!e, "{v}");
+    assert_eq!(v["removed"].as_array().unwrap().len(), 2);
+    let (_, g) = m.call("get", json!({}));
+    assert!(g["edges"].as_array().unwrap().is_empty());
+}
+
+#[test]
+fn bad_args_return_err_text() {
+    let d = tempfile::tempdir().unwrap();
+    let mut m = Mcp::start(d.path());
+    init(&mut m);
+    let (e, v) = m.call("put", json!({"nodes":[{"titel":"typo"}]}));
+    assert!(e);
+    assert!(v["err"].as_str().unwrap().contains("titel"), "{v}");
+    let (e, v) = m.call("del", json!({"ids":["nope"]}));
+    assert!(e, "{v}");
 }

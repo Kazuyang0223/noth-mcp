@@ -1,0 +1,99 @@
+//! A numbered, top-down reading of a workflow for an AI (`get {as:"steps"}`).
+use crate::model::{Kind, Node, OutMode, Workflow};
+use serde_json::Value;
+use std::collections::{HashMap, VecDeque};
+
+fn val(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Bool(true) => "ON".into(),
+        Value::Bool(false) => "OFF".into(),
+        o => o.to_string(),
+    }
+}
+
+fn label(n: &Node) -> String {
+    let mut s = format!("[{} {}]", n.kind.name(), n.id);
+    if !n.title.is_empty() {
+        s += &format!(" {}", n.title);
+    }
+    if !n.do_.is_empty() {
+        s += &format!(" — {}", n.do_.replace('\n', " "));
+    }
+    s
+}
+
+pub fn steps(w: &Workflow) -> String {
+    let mut order: HashMap<&str, usize> = HashMap::new();
+    let mut queue: VecDeque<&str> = w.nodes.iter().filter(|n| n.kind == Kind::Run).map(|n| n.id.as_str()).collect();
+    let mut list: Vec<&Node> = vec![];
+    while let Some(id) = queue.pop_front() {
+        if order.contains_key(id) {
+            continue;
+        }
+        let Some(n) = w.node(id) else { continue };
+        order.insert(id, list.len());
+        list.push(n);
+        for e in w.edges.iter().filter(|e| e.from.0 == id) {
+            queue.push_back(&e.to.0);
+        }
+    }
+
+    let targets = |n: &Node, port: &str, me: usize| -> Vec<String> {
+        w.edges
+            .iter()
+            .filter(|e| e.from.0 == n.id && e.from.1 == port)
+            .map(|e| match order.get(e.to.0.as_str()) {
+                Some(&i) if i <= me => format!("back to {}", e.to.0),
+                _ => e.to.0.clone(),
+            })
+            .collect()
+    };
+
+    let mut out = String::new();
+    for (i, n) in list.iter().enumerate() {
+        let mut parts: Vec<String> = vec![];
+        match n.kind {
+            Kind::Decision => {
+                for r in &n.rules {
+                    let to = targets(n, &r.out, i);
+                    let when: Vec<String> = r.when.iter().map(val).collect();
+                    let send = r.send.as_ref().map(|v| format!(" send \"{}\"", val(v))).unwrap_or_default();
+                    parts.push(format!("if {}:{send} → {}", when.join("/"), to.join(", ")));
+                }
+                let e = targets(n, "else", i);
+                if !e.is_empty() {
+                    parts.push(format!("else → {}", e.join(", ")));
+                }
+            }
+            _ => {
+                let matching = n.kind == Kind::Task && n.mode == Some(OutMode::Match);
+                for p in &n.outs {
+                    let to = targets(n, &p.id, i);
+                    if to.is_empty() {
+                        continue;
+                    }
+                    let cond = if matching && !p.when.is_empty() {
+                        format!("if {}: ", p.when.iter().map(val).collect::<Vec<_>>().join("/"))
+                    } else if p.id == "done" {
+                        "when done (ON): ".into()
+                    } else {
+                        String::new()
+                    };
+                    let send = p.value.as_ref().map(|v| format!("send \"{}\" ", val(v))).unwrap_or_default();
+                    parts.push(format!("{cond}{send}→ {}", to.join(", ")));
+                }
+            }
+        }
+        let next = if parts.is_empty() { "end".to_string() } else { parts.join("; ") };
+        out += &format!("{}. {} ⇒ {}\n", i + 1, label(n), next);
+    }
+    let unreached: Vec<&Node> = w.nodes.iter().filter(|n| !order.contains_key(n.id.as_str())).collect();
+    if !unreached.is_empty() {
+        out += "Unreached:\n";
+        for n in unreached {
+            out += &format!("- {}\n", label(n));
+        }
+    }
+    out
+}

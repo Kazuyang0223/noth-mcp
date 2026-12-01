@@ -1,7 +1,6 @@
 //! NOTH MCP server: newline-delimited JSON-RPC 2.0 over stdio. Only protocol messages go to stdout.
 mod tools;
 
-use noth_core::store::Store;
 use serde_json::{json, Value};
 use std::io::{self, BufRead, Write};
 
@@ -12,15 +11,7 @@ fn reply(out: &mut impl Write, id: &Value, body: (&str, Value)) {
 }
 
 fn main() {
-    let store = match Store::open_default() {
-        Ok(s) => s,
-        Err(e) => {
-            eprintln!("noth-mcp: {e}");
-            std::process::exit(1);
-        }
-    };
-    let project = store.last_used().filter(|id| store.meta(id).is_ok());
-    let mut ctx = tools::Ctx { store, project };
+    let mut ctx = tools::Ctx::new();
     let stdin = io::stdin();
     let mut out = io::stdout().lock();
     for line in stdin.lock().lines() {
