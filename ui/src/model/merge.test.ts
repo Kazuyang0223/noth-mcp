@@ -80,3 +80,13 @@ describe("merge3", () => {
     expect(m.edges).toEqual([]);
   });
 });
+
+describe("merge3 frames", () => {
+  it("merges frames and drops members that no longer exist", () => {
+    const b: Workflow = { noth: 2, name: "f", nodes: [{ id: "n1", kind: "task" }, { id: "n2", kind: "task" }], edges: [], frames: [] };
+    const mine: Workflow = { ...b, frames: [{ id: "f1", name: "Front", nodes: ["n1", "n2"], pos: [0, 0], size: [10, 10] }] };
+    const theirs: Workflow = { ...b, nodes: [{ id: "n1", kind: "task" }] };
+    const m = merge3(b, mine, theirs);
+    expect(m.frames![0].nodes).toEqual(["n1"]);
+  });
+});

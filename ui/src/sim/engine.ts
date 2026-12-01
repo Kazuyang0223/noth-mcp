@@ -170,11 +170,14 @@ class Run {
       case "decision": {
         const rules = n.rules ?? [];
         const hit = f.value === null ? [] : rules.filter((r) => r.when.some((w) => matches(w, f.value)));
-        if (hit.length) for (const r of hit) this.emit(n.id, r.out, r.send ?? f.value, false);
+        // value sent: the rule's own, else the output port's, else what was received
+        const portVal = (out: string) => n.out?.find((p) => p.id === out)?.value;
+        const send = (out: string, own?: Val) => this.emit(n.id, out, own ?? portVal(out) ?? f.value, false);
+        if (hit.length) for (const r of hit) send(r.out, r.send);
         else if (f.value === null && rules.length) {
           const r = pick(rules, this.rng);
-          this.emit(n.id, r.out, r.send ?? f.value, false);
-        } else if (n.out?.some((p) => p.id === "else")) this.emit(n.id, "else", f.value, false);
+          send(r.out, r.send);
+        } else if (n.out?.some((p) => p.id === "else")) send("else");
         st.status = "done";
         return true;
       }

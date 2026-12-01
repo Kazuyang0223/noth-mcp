@@ -295,4 +295,13 @@ describe("sim engine", () => {
     const s = run(fire(init(w), w, "n1", rng0), w, EDGE_MS + 100);
     expect(s.nodes.n2.on).toBe(true);
   });
+
+  it("decision sends the output port value when the rule has none", () => {
+    let w = wf(["run", "decision", "task"], [], { n1: { value: "A" } });
+    w = patchNode(w, "n2", { rules: [{ when: ["A"], out: "o1" }], out: w.nodes[1].out!.map((p) => (p.id === "o1" ? { ...p, value: "one" } : p)) });
+    w = connect(w, ["n1", "o1"], ["n2", "i1"]);
+    w = connect(w, ["n2", "o1"], ["n3", "i1"]);
+    const s = run(fire(init(w), w, "n1", rng0), w, EDGE_MS * 2 + 100);
+    expect(s.nodes.n3.input).toBe("one");
+  });
 });

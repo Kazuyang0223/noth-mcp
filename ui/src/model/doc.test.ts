@@ -88,3 +88,51 @@ describe("copy/paste", () => {
     expect(out.edges.length).toBe(3);
   });
 });
+
+describe("frames", () => {
+  async function setup() {
+    const m = await import("./doc");
+    let w = m.addNode({ noth: 2, name: "f", nodes: [], edges: [] }, "task", [100, 100]);
+    w = m.addNode(w, "task", [600, 100]);
+    w = m.addFrame(w, [50, 50], [400, 300]);
+    return { m, w };
+  }
+  it("refit puts fully-contained nodes in the frame", async () => {
+    const { m, w } = await setup();
+    const out = m.refitFrames(w, () => [230, 120]);
+    expect(out.frames![0].nodes).toEqual(["n1"]);
+  });
+  it("moving a frame moves its nodes", async () => {
+    const { m, w } = await setup();
+    const out = m.moveFrame(m.refitFrames(w, () => [230, 120]), "f1", [10, 20]);
+    expect(out.frames![0].pos).toEqual([60, 70]);
+    expect(out.nodes[0].pos).toEqual([110, 120]);
+    expect(out.nodes[1].pos).toEqual([600, 100]);
+  });
+  it("deleting a node removes it from frames; deleting a frame keeps nodes", async () => {
+    const { m, w } = await setup();
+    const fitted = m.refitFrames(w, () => [230, 120]);
+    expect(m.removeItems(fitted, ["n1"]).frames![0].nodes).toEqual([]);
+    const gone = m.removeItems(fitted, ["f1"]);
+    expect(gone.frames).toEqual([]);
+    expect(gone.nodes.length).toBe(2);
+  });
+});
+
+describe("decision wiring", () => {
+  it("wire and unwire connect an input value to an output", async () => {
+    const m = await import("./doc");
+    let w = m.addNode({ noth: 2, name: "d", nodes: [], edges: [] }, "decision", [0, 0]);
+    w = m.addCase(w, "n1", "A");
+    w = m.addCase(w, "n1", "B");
+    w = m.wire(w, "n1", "A", "o1");
+    w = m.wire(w, "n1", "B", "o1");
+    expect(w.nodes[0].rules).toEqual([{ when: ["A", "B"], out: "o1" }]);
+    expect(m.caseList(w.nodes[0])).toEqual(["A", "B"]);
+    w = m.unwire(w, "n1", "A", "o1");
+    expect(w.nodes[0].rules).toEqual([{ when: ["B"], out: "o1" }]);
+    w = m.removeCase(w, "n1", "B");
+    expect(w.nodes[0].rules ?? []).toEqual([]);
+    expect(m.caseList(w.nodes[0])).toEqual(["A"]);
+  });
+});
