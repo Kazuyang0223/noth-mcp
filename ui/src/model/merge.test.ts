@@ -90,3 +90,17 @@ describe("merge3 frames", () => {
     expect(m.frames![0].nodes).toEqual(["n1"]);
   });
 });
+
+describe("merge: Decisions AI", () => {
+  it("keeps mode and answer outputs together (user switched mode, AI changed the question)", async () => {
+    const { addNode } = await import("./doc");
+    const { setAiMode } = await import("./ai");
+    const base = addNode({ noth: 2, name: "t", nodes: [], edges: [] }, "ai", [0, 0]);
+    const mine = setAiMode(base, "n1", "choice");
+    const theirs = { ...base, nodes: base.nodes.map((n) => ({ ...n, ai: { ...n.ai!, question: "Is it safe?" } })) };
+    const n = merge3(base, mine, theirs).nodes[0];
+    const sigs = (n.out ?? []).filter((p) => p.type === "sig").map((p) => p.id);
+    expect(n.ai!.mode === "yesno" ? sigs : ["yes", "no"]).toEqual(["yes", "no"]);
+    expect(n.ai!.question).toBe("Is it safe?");
+  });
+});
