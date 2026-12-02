@@ -1,5 +1,5 @@
 //! Structural rules shared with the UI (see `schema/rule-cases.json`).
-use crate::model::{Node, PType, Workflow, VERSION};
+use crate::model::{AiMode, Kind, Node, PType, Workflow, VERSION};
 use crate::{NothError, Result};
 use serde_json::Value;
 use std::collections::HashSet;
@@ -44,6 +44,28 @@ fn scalar(v: &Value, what: &str) -> Result<()> {
     }
 }
 
+/// ai nodes: settings present; yesno has yes/no outputs; choice has 2..=10 options.
+fn ai_rules(n: &Node) -> Result<()> {
+    if n.kind != Kind::Ai {
+        return match n.ai {
+            Some(_) => Err(bad(format!("node {}: only ai nodes have ai settings", n.id))),
+            None => Ok(()),
+        };
+    }
+    let cfg = n.ai.as_ref().ok_or_else(|| bad(format!("node {}: ai node needs ai settings", n.id)))?;
+    if let Some(t) = cfg.threshold {
+        if !(0.0..=1.0).contains(&t) {
+            return Err(bad(format!("node {}: threshold must be between 0 and 1", n.id)));
+        }
+    }
+    let sigs: Vec<&str> = n.outs.iter().filter(|p| p.ty == PType::Sig).map(|p| p.id.as_str()).collect();
+    match cfg.mode {
+        AiMode::YesNo if sigs != ["yes", "no"] => Err(bad(format!("node {}: yesno needs outputs yes and no", n.id))),
+        AiMode::Choice if !(2..=10).contains(&sigs.len()) => Err(bad(format!("node {}: choice needs 2 to 10 options", n.id))),
+        _ => Ok(()),
+    }
+}
+
 pub fn validate(w: &Workflow) -> Result<()> {
     if w.noth != VERSION {
         return Err(bad(format!("unsupported file version noth={} (expected {VERSION})", w.noth)));
@@ -79,6 +101,7 @@ pub fn validate(w: &Workflow) -> Result<()> {
         for v in &n.cases {
             scalar(v, &format!("{} cases", n.id))?;
         }
+        ai_rules(n)?;
     }
     let mut eids = HashSet::new();
     for e in &w.edges {

@@ -23,6 +23,8 @@ pub enum Kind {
     Memory,
     Run,
     Stop,
+    /// Decisions AI: a question answered from the received value (yes/no or one of several options).
+    Ai,
 }
 
 impl Kind {
@@ -43,6 +45,7 @@ impl Kind {
             Kind::Memory => "memory",
             Kind::Run => "run",
             Kind::Stop => "stop",
+            Kind::Ai => "ai",
         }
     }
     /// and/or: with only signal inputs they join (wait for all / any); otherwise they are logic gates.
@@ -85,6 +88,30 @@ pub struct Port {
     /// Output ports: the value sent (defaults to the received value).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<Value>,
+    /// ai outputs: when this answer is the right one ("choose when").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub means: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AiMode {
+    /// Answer yes or no: P(yes) >= threshold goes to "yes", otherwise "no".
+    YesNo,
+    /// Pick one of the outputs (each output is an option).
+    Choice,
+}
+
+/// Decisions AI settings.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AiCfg {
+    pub mode: AiMode,
+    #[serde(default)]
+    pub question: String,
+    /// yesno: minimum P(yes) for "yes" (0..1, default 0.8).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub threshold: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -119,6 +146,9 @@ pub struct Node {
     /// run: the value it sends when clicked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<Value>,
+    /// ai: the question and how to answer it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ai: Option<AiCfg>,
     #[serde(default, skip_serializing_if = "zero_pos")]
     pub pos: [f64; 2],
 }
@@ -220,6 +250,7 @@ impl Node {
             rules: vec![],
             cases: vec![],
             value: None,
+            ai: (kind == Kind::Ai).then(|| AiCfg { mode: AiMode::YesNo, question: String::new(), threshold: Some(0.8) }),
             pos: [0.0, 0.0],
         }
     }
