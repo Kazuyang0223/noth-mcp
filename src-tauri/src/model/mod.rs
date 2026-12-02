@@ -3,6 +3,9 @@
 pub mod catalog;
 pub mod chat;
 pub mod decide;
+pub mod image;
+#[cfg(test)]
+mod image_tests;
 pub mod install;
 pub mod pins;
 pub mod queue;
