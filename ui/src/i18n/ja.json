@@ -138,7 +138,7 @@
   "ai.random": "Decisions model が使えないため、Decisions AI はランダムで振り分けます。",
   "model.install": "インストール",
   "model.hint": "Decisions AI ノード用のローカル判断モデル（約2.5GB、このパソコンで動きます）",
-  "model.confirmInstall": "Decisions model（約2.5GB）をダウンロードしますか？このパソコンで動き、空きメモリが約3.5GB必要です。",
+  "model.confirmInstall": "Decisions model（約2.5GB）をダウンロードしますか？このパソコンで動き、空きメモリが約4.5GB必要です。",
   "model.cancel": "ダウンロードを中止",
   "model.installed": "Decisions model をインストールしました。",
   "model.failed": "インストールに失敗しました:",

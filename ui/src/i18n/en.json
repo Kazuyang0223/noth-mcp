@@ -138,7 +138,7 @@
   "ai.random": "Decisions model is not available: Decisions AI picks at random.",
   "model.install": "Install",
   "model.hint": "Local Decisions model for Decisions AI nodes (about 2.5 GB, runs on this PC)",
-  "model.confirmInstall": "Download the Decisions model (about 2.5 GB)? It runs on this PC and needs about 3.5 GB of free RAM.",
+  "model.confirmInstall": "Download the Decisions model (about 2.5 GB)? It runs on this PC and needs about 4.5 GB of free RAM.",
   "model.cancel": "Cancel download",
   "model.installed": "Decisions model installed.",
   "model.failed": "Install failed:",

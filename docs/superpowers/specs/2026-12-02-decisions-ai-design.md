@@ -27,7 +27,7 @@ The user wants a local "Decisions model" in NOTH. A **Decisions AI** node asks a
 
 | Option | Trade-off |
 |---|---|
-| **llama.cpp `llama-server` (CPU build) + a small instruct GGUF. Probabilities come from next-token logprobs.** | About 2.5 GB is downloaded on demand. It needs no GPU, and RAM use is about 3.5 GB. **Chosen.** |
+| **llama.cpp `llama-server` (CPU build) + a small instruct GGUF. Probabilities come from next-token logprobs.** | About 2.5 GB is downloaded on demand. It needs no GPU, and RAM use is about 4.5 GB (measured). **Chosen.** |
 | Ollama as an external dependency | The user would have to install Ollama separately, and it exposes no logprobs for the letters. Rejected. |
 | Bundle the model in the installer | The installer would be 2.5 GB or more. Rejected by the user's "install button" request. |
 

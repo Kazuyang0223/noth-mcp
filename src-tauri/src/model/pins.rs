@@ -12,7 +12,7 @@ pub const LLAMA: Pin = Pin {
     size: 25_555_958,
 };
 
-/// Qwen3-4B-Instruct-2507, Q4_K_M (Apache-2.0). Runs in about 3.5 GB of RAM.
+/// Qwen3-4B-Instruct-2507, Q4_K_M (Apache-2.0). Runs in about 4.5 GB of RAM.
 pub const MODEL: Pin = Pin {
     url: "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
     sha256: "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
