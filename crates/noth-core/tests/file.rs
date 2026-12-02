@@ -83,3 +83,14 @@ fn save_checked_refuses_when_disk_changed() {
     let now = std::fs::read_to_string(&p).unwrap();
     assert!(matches!(save_checked(&p, &mut mine, &now).unwrap(), Saved::Ok(_)));
 }
+
+#[test]
+fn load_adds_missing_decision_enable_done() {
+    let d = tempfile::tempdir().unwrap();
+    let p = d.path().join("old.json");
+    std::fs::write(&p, r#"{"noth":2,"name":"old","nodes":[{"id":"n1","kind":"decision","in":[{"id":"i1","type":"sig"}],"out":[{"id":"else","type":"sig"},{"id":"o1","type":"sig"}]}],"edges":[]}"#).unwrap();
+    let w = load(&p).unwrap();
+    let n = &w.nodes[0];
+    assert_eq!(n.ins.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["en", "i1"]);
+    assert_eq!(n.outs.iter().map(|x| x.id.as_str()).collect::<Vec<_>>(), ["done", "else", "o1"]);
+}

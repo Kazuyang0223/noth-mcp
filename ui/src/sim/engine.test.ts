@@ -304,4 +304,22 @@ describe("sim engine", () => {
     const s = run(fire(init(w), w, "n1", rng0), w, EDGE_MS * 2 + 100);
     expect(s.nodes.n3.input).toBe("one");
   });
+
+  it("decision: enable OFF drops values, done sends ON after routing", () => {
+    const w = wf(["run", "run", "decision", "memory", "task"], [["n1.o1", "n3.i1"], ["n3.done", "n4.i1"], ["n2.o1", "n3.en"], ["n3.o1", "n5.i1"]], {
+      n1: { value: "A" }, n2: { out: [{ id: "o1", type: "bool" }] },
+      n3: { rules: [{ when: ["A"], out: "o1" }] },
+    });
+    let s = run(fire(init(w), w, "n1", rng0), w, EDGE_MS * 2 + 100);
+    expect(st(s, "n5")).toBe("run");
+    expect(s.nodes.n4.mem).toBe(true); // done pulse toggled the memory
+    // a pulse on enable is ON → stays enabled; an OFF level disables: use not on a memory instead
+    const w2 = wf(["run", "run", "memory", "not", "decision", "task"], [["n2.o1", "n3.i1"], ["n3.o1", "n4.i1"], ["n4.o1", "n5.en"], ["n1.o1", "n5.i1"], ["n5.o1", "n6.i1"]], {
+      n1: { value: "A" }, n2: { out: [{ id: "o1", type: "bool" }] }, n5: { rules: [{ when: ["A"], out: "o1" }] },
+    });
+    let t = run(fire(init(w2), w2, "n2", rng0), w2, EDGE_MS * 3 + 100); // memory ON → not → OFF → decision disabled
+    expect(st(t, "n5")).toBe("off");
+    t = run(fire(t, w2, "n1", rng0), w2, EDGE_MS * 2 + 100);
+    expect(st(t, "n6")).toBe("idle");
+  });
 });

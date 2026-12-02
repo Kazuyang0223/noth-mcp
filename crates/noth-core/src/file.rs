@@ -1,6 +1,6 @@
 //! Workflow files on disk, and the app state (current file, recent files) shared by the app and MCP.
 use crate::how::HOW_TO_FOLLOW;
-use crate::model::Workflow;
+use crate::model::{kind_def, Kind, Workflow};
 use crate::validate::{parse, validate};
 use crate::{NothError, Result};
 use serde::{Deserialize, Serialize};
@@ -82,7 +82,25 @@ fn lock(path: &Path) -> Result<LockGuard> {
 
 pub fn load(path: &Path) -> Result<Workflow> {
     let s = read_retry(path).map_err(|e| NothError::Io(format!("{}: {e}", path.display())))?;
-    parse(&s)
+    let mut w = parse(&s)?;
+    upgrade(&mut w);
+    Ok(w)
+}
+
+/// Bring files from older versions up to date: decisions gained `enable` and `done` (on top).
+pub fn upgrade(w: &mut Workflow) {
+    let def = kind_def(Kind::Decision);
+    for n in w.nodes.iter_mut().filter(|n| n.kind == Kind::Decision) {
+        for (id, ins) in [("en", true), ("done", false)] {
+            let ports = if ins { &mut n.ins } else { &mut n.outs };
+            if !ports.iter().any(|p| p.id == id) {
+                let src = if ins { &def.ins } else { &def.outs };
+                if let Some(p) = src.iter().find(|p| p.id == id) {
+                    ports.insert(0, p.clone());
+                }
+            }
+        }
+    }
 }
 
 fn write(path: &Path, w: &mut Workflow) -> Result<String> {

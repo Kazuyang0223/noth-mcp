@@ -25,7 +25,10 @@ fn node_new_uses_kind_defaults() {
     assert_eq!(ins, ["en", "i1"], "enable on top");
     assert_eq!(outs, ["done", "o1"], "done on top");
     let d = Node::new(Kind::Decision, "n2".into());
-    assert!(d.outs.iter().any(|p| p.id == "else"));
+    let dins: Vec<_> = d.ins.iter().map(|p| p.id.as_str()).collect();
+    let douts: Vec<_> = d.outs.iter().map(|p| p.id.as_str()).collect();
+    assert_eq!(dins, ["en", "i1"], "decision enable on top");
+    assert_eq!(douts, ["done", "else", "o1"], "decision done on top, then else");
 }
 
 #[test]

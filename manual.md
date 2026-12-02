@@ -18,7 +18,7 @@ edges and nodes lighting up, so you can check the logic before an AI uses it. It
 
 ## 1. Install
 
-Run `installer/NOTH_0.2.3_x64-setup.exe` (Windows x64). It installs for the current user, without admin rights,
+Run `installer/NOTH_0.2.4_x64-setup.exe` (Windows x64). It installs for the current user, without admin rights,
 into `%LOCALAPPDATA%\NOTH\`:
 
 - `NOTH.exe`: the editor
@@ -62,12 +62,12 @@ The ready-made Claude Code agent `agents/noth-workflow.md` builds and edits work
 | Node | Ports | Behaviour |
 |---|---|---|
 | **Run** ▶ | out (Signal or ON/OFF) | Click ▶ to send its value (or ON). Every flow starts here |
-| **Task** ▭ | in (any number), `enable`; out (any number), `done` | A piece of AI work, written in **Do**. It starts when a signal arrives, and sends to its outputs when finished. With several inputs, any one of them starts it; put an AND in front to wait for all of them |
+| **Task** ▭ | `enable` and `done` on top; in / out (any number) | A piece of AI work, written in **Do** (shown in its details panel, not on the node). The node draws what happens inside: inputs → **work** → outputs (dashed when Match decides), enable into the work and done out of it. It starts when a signal arrives, and sends to its outputs when finished. With several inputs, any one of them starts it; put an AND in front to wait for all of them |
 | | Outputs: **ALL** | Sends to every output |
 | | Outputs: **Match** | Each output has a **when** list (for example `ok, yes`). Only outputs whose list matches the received value fire. An output's **send** value replaces the value that is passed on |
 | | `enable` | ON enables the task and OFF disables it (shown grey; signals that arrive are dropped). When unconnected, the task is always enabled |
 | | `done` | Sends one ON when the task finishes |
-| **Decision** ◇ | in; `else` + outputs | A router with a wiring board inside. Left: the input values it recognises (**＋ value** adds one; double-click to rename; right-click to remove). Right: its outputs, `else` on top (double-click to set the value an output sends). Drag from a value's ● to an output's ● (or the other way) to connect them; click a wire to remove it. Every connected output fires; with no match the value goes to `else` |
+| **Decision** ◇ | `enable` / `done` on top; in; `else` + outputs | A router with a wiring board inside. Left: the input values it recognises (**＋ value** adds one; double-click to rename; right-click to remove). Right: its outputs, `else` on top (double-click to set the value an output sends). Drag from a value's ● to an output's ● (or the other way) to connect them; click a wire to remove it. Every connected output fires; with no match the value goes to `else`. Like a task it can be turned off with `enable`, and `done` sends ON after it routes |
 | **AND / OR** | 2+ inputs (add more), 1 output | With only Signal inputs, AND fires once every input has arrived and OR passes each arrival on. As soon as any input is ON/OFF, they are logic gates (signal and ON/OFF inputs may be mixed) |
 | **NOT / XOR / NOR / NAND / XNOR** | Signal or ON/OFF in, ON/OFF out | Logic gates. An arriving value counts as a momentary ON; OFF / false / 0 / empty count as OFF |
 | **Gate** ⧖ | in (any), `open` (ON/OFF); out | Holds the latest value it receives (shown orange) and passes it on when `open` gets ON |
@@ -166,7 +166,7 @@ AIはファイルを直接読むか、同梱のMCPサーバー経由で読み、
 
 ## 1. インストール
 
-`installer/NOTH_0.2.3_x64-setup.exe` を実行します。管理者権限は要りません。`%LOCALAPPDATA%\NOTH\` に次の2つが入ります。
+`installer/NOTH_0.2.4_x64-setup.exe` を実行します。管理者権限は要りません。`%LOCALAPPDATA%\NOTH\` に次の2つが入ります。
 
 - `NOTH.exe`：エディタ本体
 - `noth-mcp.exe`：AIクライアントが起動するMCPサーバー
@@ -207,12 +207,12 @@ Claude Code用のエージェント `agents/noth-workflow.md` を使うと、ワ
 | ノード | 働き |
 |---|---|
 | **実行** ▶ | ▶を押すと値（またはON）を送ります。フローの起点です |
-| **タスク** ▭ | AIの作業1つ。**作業内容**に書きます。信号が届くと始まり、終わると出力へ送ります。入力が複数ある場合は、どれか1つ届けば始まります（全部そろうのを待つなら手前にANDを置きます） |
+| **タスク** ▭ | AIの作業1つ。**作業内容**に書きます。作業内容はノード上には出さず、詳細パネルで表示します。ノードの中には「入力 → 作業 → 出力」の図と、上段に有効化／完了が描かれます。信号が届くと始まり、終わると出力へ送ります。入力が複数ある場合は、どれか1つ届けば始まります（全部そろうのを待つなら手前にANDを置きます） |
 | 　出力 **ALL** | すべての出力へ送ります |
 | 　出力 **条件一致** | 各出力の**条件**（例：`ok, yes`）が、受けた値に合う出力だけへ送ります。**送る値**を設定すると、その値を送ります |
 | 　`有効化` | ONで有効、OFFで無効になります（灰色になり、届いた信号は捨てます）。未接続なら常に有効です |
 | 　`完了` | 終了時にONを1回送ります |
-| **ディシジョン** ◇ | ルーター。ノードの中に配線盤があります。左が「入力の値」（**＋ 入力値**で追加、ダブルクリックで名前変更、右クリックで削除）、右が出力（「それ以外」が一番上。ダブルクリックで出力する値を設定）。値の●から出力の●へドラッグすると接続、線をクリックすると削除します |
+| **ディシジョン** ◇ | ルーター。上段に有効化（OFFで止まる）と完了（振り分け後にON）があります。ノードの中に配線盤があります。左が「入力の値」（**＋ 入力値**で追加、ダブルクリックで名前変更、右クリックで削除）、右が出力（「それ以外」が一番上。ダブルクリックで出力する値を設定）。値の●から出力の●へドラッグすると接続、線をクリックすると削除します |
 | **AND / OR** | 入力がすべて信号なら、ANDは全入力がそろうと1回発火し、ORは届いた信号をそのまま通します。ON/OFFの入力が1つでもあれば論理ゲートになります（信号とON/OFFは混在可） |
 | **NOT / XOR / NOR / NAND / XNOR** | 論理ゲート。信号もON/OFFも入力できます。値が届いたらON（OFF / false / 0 / 空 はOFF） |
 | **ゲート** ⧖ | 届いた最新の値をためておき（オレンジ表示）、「開く」入力にONが来たときに出力します |

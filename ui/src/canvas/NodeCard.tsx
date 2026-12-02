@@ -5,6 +5,7 @@ import { KINDS, isLogic } from "../model/kinds";
 import type { Port, Val, WNode } from "../model/types";
 import { useSim } from "../sim/useSim";
 import { boardRows, D_ROW, DecisionBoard } from "./DecisionBoard";
+import { TaskBoard, taskRows } from "./TaskBoard";
 import { useStore, useT } from "../store";
 
 export const GLYPH: Record<string, string> = {
@@ -80,8 +81,58 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
     else useSim.getState().reset(wf);
   };
 
+  // Task / decision: a control row on top (enable ← | → done), then the inside diagram.
+  // Every handle's y comes from the same row constants as the rows it sits next to.
+  const boxed = n.kind === "task" || n.kind === "decision";
+  const ctlIns = ins.filter((p) => p.id === "en");
+  const ctlOuts = outs.filter((p) => p.id === "done");
+  const sigIns = ins.filter((p) => p.id !== "en");
+  const sigOuts = outs.filter((p) => p.id !== "done");
+  const ctlRows = ctlIns.length || ctlOuts.length ? 1 : 0;
+  const boardTop = HEAD + ctlRows * ROW + (n.kind === "decision" ? ROW : 0); // decision: one row for its input
+  const bodyRows = n.kind === "decision" ? boardRows(n, sigOuts.length) : taskRows(sigIns.length, sigOuts.length);
+  const at = (i: number) => boardTop + i * D_ROW + D_ROW / 2;
+
+  if (boxed) {
+    return (
+      <div className={cls} style={{ minHeight: boardTop + bodyRows * D_ROW + 30 }}>
+        <div className="head">
+          <span className="glyph">{GLYPH[n.kind]}</span>
+          <span className="title">{n.title || t(`kind.${n.kind}`)}</span>
+          <span className="id">{id}</span>
+        </div>
+        {ctlRows > 0 && (
+          <div className="prow ctl">
+            <span className="pin">{ctlIns.length ? t("port.enable") : ""}</span>
+            <span className="pout">{ctlOuts.length ? t("port.done") : ""}</span>
+          </div>
+        )}
+        {n.kind === "decision" ? (
+          <>
+            <div className="prow"><span className="pin">{t("port.in")}</span><span className="pout muted">{t("board.hint")}</span></div>
+            <DecisionBoard n={n} outs={sigOuts} t={t} />
+          </>
+        ) : (
+          <TaskBoard n={n} ins={sigIns} outs={sigOuts} ctrlRow={ROW} running={status === "run"} t={t} />
+        )}
+        {ctlIns.map((p) => handle(p, "in", 0, HEAD + ROW / 2))}
+        {ctlOuts.map((p) => handle(p, "out", 0, HEAD + ROW / 2))}
+        {n.kind === "decision"
+          ? sigIns.map((p) => handle(p, "in", 0, HEAD + ctlRows * ROW + ROW / 2))
+          : sigIns.map((p, i) => handle(p, "in", i, at(i)))}
+        {sigOuts.map((p, i) => handle(p, "out", i, at(i)))}
+        {(def.addIn || def.addOut) && (
+          <div className="adders nodrag">
+            {def.addIn ? <button onClick={(e) => { e.stopPropagation(); edit((w) => addPort(w, id, "in")); }} title={t("port.addIn")}>＋ {t("port.in")}</button> : <span />}
+            {def.addOut ? <button onClick={(e) => { e.stopPropagation(); edit((w) => addPort(w, id, "out")); }} title={t("port.addOut")}>{t("port.out")} ＋</button> : <span />}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
-    <div className={cls} style={{ minHeight: n.kind === "decision" ? HEAD + ROW + boardRows(n, outs.length) * D_ROW + 30 : HEAD + rows * ROW + 8 }}>
+    <div className={cls} style={{ minHeight: HEAD + rows * ROW + 8 }}>
       <div className="head">
         <span className="glyph">{GLYPH[n.kind]}</span>
         <span className="title">{n.title || t(`kind.${n.kind}`)}</span>
@@ -92,20 +143,14 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
           </button>
         )}
       </div>
-      {n.kind === "decision" ? (
-        <>
-          <div className="prow"><span className="pin">{t("port.in")}</span><span className="pout muted">{t("board.hint")}</span></div>
-          <DecisionBoard n={n} outs={outs} t={t} />
-        </>
-      ) : Array.from({ length: rows }, (_, i) => (
+      {Array.from({ length: rows }, (_, i) => (
         <div className="prow" key={i}>
           <span className="pin">{ins[i] ? inLabel(ins[i], t) : ""}</span>
           <span className="pout">{outs[i] ? outLabel(n, outs[i], t) : ""}</span>
         </div>
       ))}
       {ins.map((p, i) => handle(p, "in", i))}
-      {outs.map((p, i) => (n.kind === "decision" ? handle(p, "out", i, HEAD + ROW + i * D_ROW + D_ROW / 2) : handle(p, "out", i)))}
-      {n.kind === "task" && n.do && <div className="do">{n.do}</div>}
+      {outs.map((p, i) => handle(p, "out", i))}
       {(def.addIn || def.addOut) && (
         <div className="adders nodrag">
           {def.addIn ? <button onClick={(e) => { e.stopPropagation(); edit((w) => addPort(w, id, "in")); }} title={t("port.addIn")}>＋ {t("port.in")}</button> : <span />}

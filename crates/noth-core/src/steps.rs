@@ -70,6 +70,10 @@ pub fn steps(w: &Workflow) -> String {
                 if !e.is_empty() {
                     parts.push(format!("else → {}", e.join(", ")));
                 }
+                let d = targets(n, "done", i);
+                if !d.is_empty() {
+                    parts.push(format!("when done (ON): → {}", d.join(", ")));
+                }
             }
             _ => {
                 let matching = n.kind == Kind::Task && n.mode == Some(OutMode::Match);

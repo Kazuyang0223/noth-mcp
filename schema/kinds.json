@@ -5,8 +5,8 @@
     "addIn": "sig", "addOut": "sig", "mode": "all"
   },
   "decision": {
-    "in": [{ "id": "i1", "type": "sig" }],
-    "out": [{ "id": "else", "type": "sig", "name": "else" }, { "id": "o1", "type": "sig" }],
+    "in": [{ "id": "en", "type": "bool", "name": "enable" }, { "id": "i1", "type": "sig" }],
+    "out": [{ "id": "done", "type": "bool", "name": "done" }, { "id": "else", "type": "sig", "name": "else" }, { "id": "o1", "type": "sig" }],
     "addIn": null, "addOut": "sig"
   },
   "and": { "in": [{ "id": "i1", "type": "any" }, { "id": "i2", "type": "any" }], "out": [{ "id": "o1", "type": "any" }], "addIn": "any", "addOut": null },
