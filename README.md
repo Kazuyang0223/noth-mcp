@@ -2,7 +2,7 @@
 
 Build AI workflows as node graphs, and save them as JSON an AI can follow.
 
-NOTH (v0.2.5) is a ComfyUI-style desktop editor (Tauri v2). You, or an AI through the bundled MCP server, connect nodes
+NOTH (v0.2.6) is a ComfyUI-style desktop editor (Tauri v2). You, or an AI through the bundled MCP server, connect nodes
 with signal edges. The saved `.json` file is an instruction sheet: it starts with a `howToFollow` text, so an AI
 that reads only the file knows how to work through it. The **Run** button simulates the flow, with signals moving
 along the edges, so you can see how the workflow behaves. It does not start any AI work.
@@ -36,7 +36,7 @@ copies nodes and pastes them at the mouse, and Ctrl+Z undoes. Click once to sele
 
 ## Install
 
-Download and run [`installer/NOTH_0.2.5_x64-setup.exe`](installer/NOTH_0.2.5_x64-setup.exe) (Windows x64, per-user, no admin).
+Download and run [`installer/NOTH_0.2.6_x64-setup.exe`](installer/NOTH_0.2.6_x64-setup.exe) (Windows x64, per-user, no admin).
 It installs `NOTH.exe` and `noth-mcp.exe` side by side in `%LOCALAPPDATA%\NOTH\`.
 
 Workflows are ordinary `.json` files wherever you save them. Use **File → New / Open / Save / Save As**; the
@@ -57,8 +57,10 @@ Claude Desktop (`claude_desktop_config.json`):
 { "mcpServers": { "noth": { "command": "C:\\Users\\<you>\\AppData\\Local\\NOTH\\noth-mcp.exe" } } }
 ```
 
-By default the AI works on the file open in NOTH. When the AI changes the file while you have unsaved edits,
-NOTH merges the two. If both of you changed the same thing, the AI's change wins.
+By default the AI works on what NOTH has open. It reads the screen as you see it (unsaved edits and your
+selection included), so you can ask it to review a flow you drew (`get {as:"check"}`) or to fix it. While NOTH is
+open, the AI's edits land on the screen as unsaved changes: Ctrl+Z undoes them, and you decide when to save. When
+NOTH is closed, the AI edits the file directly.
 
 ### Ready-made agent (Claude Code)
 
@@ -71,7 +73,7 @@ and reads them back as steps (runs on Haiku). Copy it to `%USERPROFILE%\.claude\
 | Tool | Args | Does |
 |---|---|---|
 | `file` | `op: cur\|open\|new\|recent`, `path?`, `name?` | which file is targeted; open / create one; recent files |
-| `get` | `id?`, `as?: "steps"` | the workflow (without display fields), one node with its edges, or a numbered step list plus `how` |
+| `get` | `id?`, `as?: "steps"\|"check"` | **what NOTH shows right now** (unsaved edits included, plus `screen.selected`), or the file when NOTH is closed; one node with its edges; a numbered step list; or `check`: likely mistakes in the flow |
 | `put` | `nodes[]`, `edges[]`, `frames[]` | add or update. New nodes use `ref` (and optionally `after:[ref\|id]`, which adds signal edges). Edges are `{from:[node\|ref, port], to:[node\|ref, port], color?}`. Frames are `{ref, name, note?, nodes:[ref\|id]}`, sized around their nodes |
 | `del` | `ids` | delete nodes, edges, frames or ports (`"n3.o2"`). Attached edges are deleted too |
 
@@ -110,7 +112,7 @@ NOTHは、AIが従う「指示書（ワークフロー）」をノードでつ�
 実行ボタンを押すと、信号の流れをシミュレーションで確認できます。AIの作業が始まるわけではありません。
 MCPサーバーは、インストールした各ユーザーのPC上だけで動きます。
 
-1. [`installer/NOTH_0.2.5_x64-setup.exe`](installer/NOTH_0.2.5_x64-setup.exe) を実行してインストールします。
+1. [`installer/NOTH_0.2.6_x64-setup.exe`](installer/NOTH_0.2.6_x64-setup.exe) を実行してインストールします。
 2. 「ファイル → AIと接続（MCP）」からパスをコピーし、AIクライアントに登録します。
 3. UIは英語・日本語・中国語に対応しています（設定 → 言語）。
 

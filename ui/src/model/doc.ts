@@ -282,6 +282,8 @@ interface Doc {
   /** A save finished: `sent` is what was sent, `wf` what was written (with howToFollow). */
   saved: (sent: Workflow, wf: Workflow) => void;
   external: (theirs: Workflow) => void;
+  /** An edit the AI asked for while the file is open: unsaved and undoable, like the user's own. */
+  aiEdit: (next: Workflow) => void;
 }
 
 const EMPTY: Workflow = { noth: 2, name: "Untitled", nodes: [], edges: [] };
@@ -319,6 +321,12 @@ export const useDoc = create<Doc>((set, get) => ({
     // Edits made while the save was in flight stay; only the base (what is on disk) moves.
     if (get().wf === sent) set({ wf, base: wf, dirty: false });
     else set({ base: wf, dirty: isDirty(get().wf, wf) });
+  },
+  aiEdit: (next) => {
+    const { wf, base, past, aiTouched } = get();
+    const before = new Map(wf.nodes.map((n) => [n.id, n]));
+    const ids = next.nodes.filter((n) => !eq(before.get(n.id), n)).map((n) => n.id);
+    set({ wf: next, past: [...past, wf].slice(-HISTORY), future: [], dirty: isDirty(next, base), aiTouched: { ids, n: aiTouched.n + 1 } });
   },
   external: (theirs) => {
     const { wf, base, aiTouched } = get();

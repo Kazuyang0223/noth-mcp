@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { onFileChanged } from "./api";
+import { api, onAiRequest, onFileChanged } from "./api";
 import { Canvas } from "./canvas/Canvas";
 import { boot, externalChange, leaveForClose, newFile, openFile, save, saveAs } from "./file";
 import { useDoc } from "./model/doc";
@@ -49,6 +49,39 @@ export function App() {
       unClose.then((f) => f());
       window.removeEventListener("keydown", keys);
     };
+  }, []);
+
+  // Share what the screen shows (unsaved edits + selection) with the MCP server, and keep it fresh.
+  useEffect(() => {
+    let h: ReturnType<typeof setTimeout> | undefined;
+    const publish = () => {
+      const d = useDoc.getState();
+      if (!d.path) return;
+      const s = useStore.getState().sel;
+      api.live(d.path, d.untitled, d.dirty, [...s.nodes, ...s.edges], d.wf).catch(() => undefined);
+    };
+    const soon = () => { clearTimeout(h); h = setTimeout(publish, 150); };
+    const unDoc = useDoc.subscribe(soon);
+    const unSel = useStore.subscribe((s, p) => { if (s.sel !== p.sel) soon(); });
+    const beat = setInterval(publish, 2000);
+    return () => { unDoc(); unSel(); clearInterval(beat); clearTimeout(h); };
+  }, []);
+
+  // Edits the AI sends through MCP land on the screen as unsaved, undoable edits (one at a time, in order).
+  useEffect(() => {
+    let chain = Promise.resolve();
+    const un = onAiRequest((r) => {
+      chain = chain.then(async () => {
+        try {
+          const res = await api.apply(useDoc.getState().wf, r.op, r.args);
+          useDoc.getState().aiEdit(res.wf);
+          await api.reply(r.id, res.result);
+        } catch (e) {
+          await api.reply(r.id, undefined, String(e)).catch(() => undefined);
+        }
+      });
+    });
+    return () => { un.then((f) => f()); };
   }, []);
 
   // Simulation clock.

@@ -115,3 +115,41 @@ pub async fn mcp_path() -> R<String> {
     let name = if cfg!(windows) { "noth-mcp.exe" } else { "noth-mcp" };
     Ok(exe.parent().unwrap().join(name).to_string_lossy().into_owned())
 }
+
+/// Publish what the screen shows, for the MCP server (`get` reads it; edits are sent back as requests).
+#[tauri::command]
+pub async fn wf_live(h: State<'_, Home>, path: String, untitled: bool, dirty: bool, selected: Vec<String>, wf: Workflow) -> R<()> {
+    noth_core::live::write_live(&h.0, &noth_core::live::Live::now(path, untitled, dirty, selected, wf)).map_err(e)
+}
+
+#[derive(Serialize)]
+pub struct Applied {
+    wf: Workflow,
+    result: serde_json::Value,
+}
+
+/// Apply an AI edit (`put` / `del`, same rules as MCP on files) to the on-screen workflow.
+#[tauri::command]
+pub async fn wf_apply(mut wf: Workflow, op: String, args: serde_json::Value) -> R<Applied> {
+    let result = match op.as_str() {
+        "put" => {
+            let req: noth_core::edit::PutReq = serde_json::from_value(args).map_err(e)?;
+            serde_json::json!({ "ids": noth_core::edit::put(&mut wf, req).map_err(e)? })
+        }
+        "del" => {
+            let ids: Vec<String> = serde_json::from_value(args["ids"].clone()).map_err(e)?;
+            serde_json::json!({ "removed": noth_core::edit::del(&mut wf, &ids).map_err(e)? })
+        }
+        other => return Err(format!("unknown edit {other}")),
+    };
+    Ok(Applied { wf, result })
+}
+
+#[tauri::command]
+pub async fn wf_reply(h: State<'_, Home>, id: String, ok: Option<serde_json::Value>, err: Option<String>) -> R<()> {
+    noth_core::live::write_reply(&h.0, &id, match err {
+        Some(x) => Err(x),
+        None => Ok(ok.unwrap_or(serde_json::Value::Null)),
+    })
+    .map_err(e)
+}
