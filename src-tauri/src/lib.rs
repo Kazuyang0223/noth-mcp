@@ -33,6 +33,13 @@ pub fn run() {
             model::model_remove,
             model::model_set_on,
             model::model_decide,
+            model::sys_info,
+            model::llm_catalog,
+            model::llm_status,
+            model::llm_install,
+            model::llm_remove,
+            model::llm_set_on,
+            model::runtime_set,
         ])
         .build(tauri::generate_context!())
         .expect("error while running NOTH")
