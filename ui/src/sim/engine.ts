@@ -32,7 +32,11 @@ export interface NState {
   held?: { v: Val | null; pulse: boolean };
   /** ai: waiting for (or getting) the model's answer about `input` */
   asking?: boolean;
+  /** output: latest value shown and how many arrived */
+  shown?: { v: Val | null; n: number };
 }
+/** A value an Output node showed (the run chat reads these). */
+export interface Shown { node: string; value: Val | null; seq: number }
 /** A Decisions AI question waiting to be sent to the model. */
 export interface Ask { node: string; value: Val | null; epoch: number }
 export interface SimState {
@@ -47,6 +51,8 @@ export interface SimState {
   epoch: number;
   /** Questions not yet handed to the model (see takeAsks). */
   asks: Ask[];
+  /** Values Output nodes showed, not yet read (see takeOutputs). */
+  outputs: Shown[];
 }
 
 const fresh = (): NState => ({ status: "idle", enabled: true, mem: false, latch: {}, got: {} });
@@ -56,7 +62,7 @@ let EPOCH = 0;
 export function init(wf: Workflow): SimState {
   const nodes: Record<string, NState> = {};
   for (const n of wf.nodes) nodes[n.id] = fresh();
-  return { t: 0, seq: 0, flights: [], nodes, window: [], epoch: ++EPOCH, asks: [] };
+  return { t: 0, seq: 0, flights: [], nodes, window: [], epoch: ++EPOCH, asks: [], outputs: [] };
 }
 
 export const idle = (s: SimState) =>
@@ -74,6 +80,7 @@ class Run {
       flights: [...s.flights],
       window: [...s.window],
       asks: [...(s.asks ?? [])],
+      outputs: [...(s.outputs ?? [])],
       epoch: s.epoch ?? 0,
       nodes: Object.fromEntries(
         Object.entries(s.nodes).map(([k, v]) => [k, { ...v, latch: { ...v.latch }, got: { ...v.got } }]),
@@ -258,6 +265,11 @@ class Run {
           this.emit(n.id, "o1", st.mem, false);
         }
         return true;
+      case "output":
+        st.shown = { v: f.value, n: (st.shown?.n ?? 0) + 1 };
+        st.status = "done";
+        this.s.outputs.push({ node: n.id, value: f.value, seq: ++this.s.seq });
+        return true;
       case "stop":
         this.s = { ...init(this.wf), seq: this.s.seq, t: this.s.t, stopped: true };
         return false;
@@ -349,6 +361,12 @@ export function advance(s: SimState, wf: Workflow, dtMs: number, speed: number, 
 export function takeAsks(s: SimState): { state: SimState; asks: Ask[] } {
   if (!s.asks?.length) return { state: s, asks: [] };
   return { state: { ...s, asks: [] }, asks: s.asks };
+}
+
+/** Hand the values Output nodes showed to the caller (the run chat). */
+export function takeOutputs(s: SimState): { state: SimState; outputs: Shown[] } {
+  if (!s.outputs?.length) return { state: s, outputs: [] };
+  return { state: { ...s, outputs: [] }, outputs: s.outputs };
 }
 
 /** The model started on this node's question: show it as running. */

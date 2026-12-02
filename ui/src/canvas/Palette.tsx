@@ -9,7 +9,7 @@ import { GLYPH } from "./NodeCard";
 
 type Item = Kind | "frame";
 const GROUPS: { key: string; kinds: Item[] }[] = [
-  { key: "flow", kinds: ["run", "task", "decision", "stop"] },
+  { key: "flow", kinds: ["run", "task", "decision", "output", "stop"] },
   { key: "logic", kinds: ["and", "or", "not", "xor", "nor", "nand", "xnor"] },
   { key: "signal", kinds: ["gate", "pulse", "emit", "memory"] },
   { key: "organize", kinds: ["frame"] },
@@ -25,7 +25,7 @@ export function Palette() {
   const edit = useDoc((s) => s.edit);
   const installed = useModel((s) => s.installed);
   // Decisions AI is offered once the model is installed.
-  const groups = GROUPS.map((g) => (g.key === "flow" && installed ? { ...g, kinds: ["run", "task", "decision", "ai", "stop"] as Item[] } : g));
+  const groups = GROUPS.map((g) => (g.key === "flow" && installed ? { ...g, kinds: ["run", "task", "decision", "ai", "output", "stop"] as Item[] } : g));
   const [drag, setDrag] = useState<{ k: Item; x: number; y: number } | null>(null);
 
   useEffect(() => {

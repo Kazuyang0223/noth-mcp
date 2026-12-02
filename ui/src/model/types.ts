@@ -1,7 +1,7 @@
 // Mirrors crates/noth-core/src/model.rs (the saved file format).
 export type Kind =
   | "task" | "decision" | "and" | "or" | "not" | "xor" | "nor" | "nand" | "xnor"
-  | "gate" | "emit" | "pulse" | "memory" | "run" | "stop" | "ai";
+  | "gate" | "emit" | "pulse" | "memory" | "run" | "stop" | "ai" | "output";
 export type PType = "sig" | "bool" | "any";
 export type EType = "sig" | "bool";
 export type Val = string | number | boolean;

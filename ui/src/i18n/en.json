@@ -144,5 +144,7 @@
   "model.failed": "Install failed:",
   "model.remove": "Remove model",
   "model.removeHint": "Deletes the downloaded model (about 2.5 GB).",
-  "model.confirmRemove": "Remove the Decisions model from this PC?"
+  "model.confirmRemove": "Remove the Decisions model from this PC?",
+  "kind.output": "Output",
+  "output.empty": "Shows the value it receives"
 }

@@ -75,6 +75,7 @@ pub fn steps(w: &Workflow) -> String {
                     parts.push(format!("when done (ON): → {}", d.join(", ")));
                 }
             }
+            Kind::Output => parts.push("show the received value to the user".into()),
             Kind::Ai => {
                 let cfg = n.ai.as_ref();
                 let q = cfg.map(|c| c.question.as_str()).unwrap_or("");

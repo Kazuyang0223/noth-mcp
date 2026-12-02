@@ -408,3 +408,14 @@ h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .aibar-fill { height: 100%; background: var(--muted); border-radius: 3px; }
 .aibar.on .aibar-fill { background: #d4ff3a; }
 .aipick { font-size: 12px; color: #d4ff3a; font-weight: 600; }
+
+/* ---- Output node ---- */
+.node.k-output { min-width: 170px; }
+.node.k-output .glyph { color: var(--done); }
+.node .outval {
+  margin: 4px 8px 2px; padding: 6px 8px; border-radius: 8px; background: var(--surface-2);
+  display: flex; align-items: baseline; gap: 8px; max-width: 280px;
+}
+.node .outv { font-size: 15px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.node .outn { font-size: 10px; color: var(--muted); flex: none; }
+.node .outval .muted { color: var(--muted); font-size: 11px; }

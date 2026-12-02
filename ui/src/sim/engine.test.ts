@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addNode, addPort, connect, patchNode } from "../model/doc";
 import type { Kind, PortRef, Workflow, WNode } from "../model/types";
-import { advance, answer, EDGE_MS, fire, idle, init, started, takeAsks, TASK_MS, type SimState } from "./engine";
+import { advance, answer, EDGE_MS, fire, idle, init, started, takeAsks, takeOutputs, TASK_MS, type SimState } from "./engine";
 
 const rng0 = () => 0;
 const rng9 = () => 0.99;
@@ -383,5 +383,19 @@ describe("sim: Decisions AI", () => {
     const s = run(fire(init(w), w, "n1", rng0), w, EDGE_MS + 100);
     const s2 = advance(s, { ...w, name: "edited" }, 50, 1, rng0);
     expect(st(s2, "n2")).toBe("wait");
+  });
+});
+
+describe("sim: Output node", () => {
+  it("shows the latest value and counts arrivals; outputs are collected in order", () => {
+    const w = wf(["run", "output"], [["n1.o1", "n2.i1"]], { n1: { value: "hi" } });
+    let s = run(fire(init(w), w, "n1", rng0), w, EDGE_MS + 100);
+    expect(s.nodes.n2.shown).toEqual({ v: "hi", n: 1 });
+    s = run(fire(s, w, "n1", rng0), w, EDGE_MS + 100);
+    expect(s.nodes.n2.shown).toEqual({ v: "hi", n: 2 });
+    const t = takeOutputs(s);
+    expect(t.outputs.map((o) => [o.node, o.value])).toEqual([["n2", "hi"], ["n2", "hi"]]);
+    expect(takeOutputs(t.state).outputs).toEqual([]);
+    expect(init(w).nodes.n2.shown).toBeUndefined();
   });
 });

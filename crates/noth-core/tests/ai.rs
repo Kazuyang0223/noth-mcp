@@ -112,3 +112,24 @@ mod edits {
         assert!(issues.iter().any(|i| i.msg.contains("sales") && i.msg.contains("leads nowhere")), "{issues:?}");
     }
 }
+
+mod output_node {
+    use noth_core::edit::{put, PutReq};
+    use noth_core::model::Workflow;
+    use noth_core::steps::steps;
+    use noth_core::validate::parse;
+    use serde_json::json;
+
+    #[test]
+    fn output_node_parses_and_reads_as_show() {
+        let mut w = Workflow::empty("o");
+        let r: PutReq = serde_json::from_value(json!({"nodes":[
+            {"ref":"s","kind":"run","title":"Start"},
+            {"ref":"o","kind":"output","title":"Result","after":["s"]}]})).unwrap();
+        put(&mut w, r).unwrap();
+        let back = parse(&serde_json::to_string(&w).unwrap()).unwrap();
+        assert_eq!(back.nodes.len(), 2);
+        let s = steps(&w);
+        assert!(s.contains("show the received value to the user"), "{s}");
+    }
+}

@@ -25,6 +25,8 @@ pub enum Kind {
     Stop,
     /// Decisions AI: a question answered from the received value (yes/no or one of several options).
     Ai,
+    /// Shows the value it receives (to the user / in the run chat).
+    Output,
 }
 
 impl Kind {
@@ -46,6 +48,7 @@ impl Kind {
             Kind::Run => "run",
             Kind::Stop => "stop",
             Kind::Ai => "ai",
+            Kind::Output => "output",
         }
     }
     /// and/or: with only signal inputs they join (wait for all / any); otherwise they are logic gates.

@@ -11,7 +11,7 @@ import { useStore, useT } from "../store";
 
 export const GLYPH: Record<string, string> = {
   task: "▭", decision: "◇", and: "∧", or: "∨", not: "¬", xor: "⊕", nor: "⊽", nand: "⊼", xnor: "⊙",
-  gate: "⧖", emit: "◉", pulse: "⌁", memory: "◫", run: "▶", stop: "■", frame: "⬚", ai: "◈",
+  gate: "⧖", emit: "◉", pulse: "⌁", memory: "◫", run: "▶", stop: "■", frame: "⬚", ai: "◈", output: "▣",
 };
 
 export type CardData = { n: WNode; touched: boolean };
@@ -145,8 +145,9 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
   }
 
   const ai = n.kind === "ai";
+  const out = n.kind === "output";
   return (
-    <div className={cls} style={{ minHeight: HEAD + rows * ROW + 8 + (ai ? 26 : 0) }}>
+    <div className={cls} style={{ minHeight: HEAD + rows * ROW + 8 + (ai ? 26 : 0) + (out ? 40 : 0) }}>
       <div className="head">
         <span className="glyph">{GLYPH[n.kind]}</span>
         <span className="title">{n.title || t(`kind.${n.kind}`)}</span>
@@ -164,6 +165,14 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
           <span className="pout">{outs[i] ? outLabel(n, outs[i], t) : ""}</span>
         </div>
       ))}
+      {out && (
+        <div className="outval" title={sim?.shown ? show(sim.shown.v ?? "") : undefined}>
+          {sim?.shown ? <>
+            <span className="outv">{sim.shown.v === null ? "—" : show(sim.shown.v)}</span>
+            <span className="outn">×{sim.shown.n}</span>
+          </> : <span className="muted">{t("output.empty")}</span>}
+        </div>
+      )}
       {ai && (
         <div className="aiq" title={n.ai?.question}>
           {!modelReady && <span className="aibadge">{t(modelInstalled ? "ai.modelOff" : "ai.noModel")}</span>}

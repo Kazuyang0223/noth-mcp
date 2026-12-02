@@ -144,5 +144,7 @@
   "model.failed": "インストールに失敗しました:",
   "model.remove": "モデルを削除",
   "model.removeHint": "ダウンロードしたモデル（約2.5GB）を削除します。",
-  "model.confirmRemove": "このパソコンから Decisions model を削除しますか？"
+  "model.confirmRemove": "このパソコンから Decisions model を削除しますか？",
+  "kind.output": "出力",
+  "output.empty": "届いた値をここに表示"
 }
