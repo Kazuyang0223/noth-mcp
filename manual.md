@@ -76,7 +76,8 @@ The ready-made Claude Code agent `agents/noth-workflow.md` builds and edits work
 | **Memory** ◫ | ON/OFF in and out | Each ON flips it between ON and OFF, and it holds the result. Use it to remember a state |
 | **Frame** ⬚ | — | A named area (e.g. Frontend / Backend) with a note for the AI. Nodes that fit completely inside belong to it. Drag its title to move it with its nodes. Drag any edge of its border (or a corner) to resize it. Deleting a frame keeps its nodes |
 | **Decisions AI** ◈ | `enable` / `done` on top; in; answers | Shown in the palette once the **Decisions model** is installed. Asks the local model **Question** about the received value (English only). **True/False**: write when the answer is true and when it is false; P(true) ≥ **Threshold** (default 80%) sends the value to `true`, otherwise to `false`. **Router**: 2–10 options, each with a name and a "choose when" text; the most likely option gets the value. The value is passed on unchanged, then `done` sends ON. The details panel has a **Try it** box that shows the probability of each answer |
-| **LLM** ✧ | `enable` / `done` on top; in; out | Shown once a Local LLM is installed. During ▶ Run the chosen local model follows **Instructions** with the received value and any attached files (images only for vision models), then sends its answer on `out` and ON on `done`. Reasoning ON/OFF appears for models that support it; the last reasoning shows in the details panel, never in the run chat. With the Local LLM OFF or missing, the value passes through unchanged |
+| **LLM** | `enable` / `done` on top; in; out | Shown once a Local LLM is installed. During ▶ Run the chosen local model follows **Instructions** with the received value and any attached files (images only for vision models), then sends its answer on `out` and ON on `done`. Reasoning ON/OFF appears for models that support it; the reasoning streams into the run chat while it works. With the Local LLM OFF or missing, the value passes through unchanged |
+| **Gen Image** | `enable` / `done` on top; in; out | Shown once an image model is installed. During ▶ Run the chosen image model draws from **Instructions** plus the received value. **Aspect ratio** (8 choices), **Quality** 720p / 1080p / 2K (Qwen-Image 2.1 only) / 4K (drawn at a quarter size, then enlarged ×4 by the upscaler, about 64 MB, installed the first time), **Images** 1–4, **Format** PNG / JPG / WebP (+ quality), **Seed** random or fixed, **Avoid** (models that use it), **Use attached image** (redraw from the first image that arrives, with a strength), and **Advanced** steps / guidance. The images go out on `out` (an LLM that can see images can look at them); an Output node shows them in the run chat. With no image model, it passes a short note instead |
 | **Output** ▣ | in (any) | Shows the latest value it received (large, with a count) and posts it to the open run chat. ■ Stop clears it |
 | **Stop** ■ | in (any) | Ends and resets the simulation. Click ■ to stop by hand |
 
@@ -108,12 +109,13 @@ The ready-made Claude Code agent `agents/noth-workflow.md` builds and edits work
 
 - **Local LLM → Add model** asks for this PC's RAM and VRAM (pre-filled; choose "None" without a GPU). With a GPU, choose **CUDA** (NVIDIA, fastest) or **Vulkan** (any GPU). The list shows each model's download size, memory use, abilities (images, reasoning, tools) and whether it fits in VRAM (fast), fits in RAM, or is too big; the two best fits are marked Recommended. Nothing downloads until you confirm the model and size.
 - Models: Qwen3.5 4B / 9B, Gemma 4 E4B / 12B / 26B A4B, Ministral 3 14B, Qwen3.6 27B / 35B A3B. Several can be installed; remove them and switch CPU / Vulkan / CUDA in ⚙ Settings.
-- **One model at a time:** the Decisions model, LLM nodes and NOTH Chat share one queue. The model process starts when needed and stops as soon as nothing is waiting.
+- **Image models:** Add model → **Gen Image** lists FLUX.2 klein 4B (fits about 8 GB), Z-Image Turbo (about 16 GB) and Qwen-Image 2.1 (about 32 GB) with size and memory; one is marked Recommended. The first one also downloads the image runtime (stable-diffusion.cpp; with CUDA it reuses the LLM's CUDA files when present). Remove them and switch Gen Image OFF in ⚙ Settings. Generated images are kept in a temporary folder that is emptied when NOTH starts and closes; download what you want to keep.
+- **One model at a time:** the Decisions model, LLM nodes, Gen Image nodes and NOTH Chat share one queue. The model process starts when needed and stops as soon as nothing is waiting.
 
 ### Run chat and NOTH Chat
 
 - A Run node can have **files** (details panel). Click the chat button on a Run node to open the **run chat** on the right: what you send (text and files) starts that Run node, LLM nodes' reasoning streams in while they work, and what **Output** nodes show appears in the chat. ▶ in the chat runs it with the node's own value and files.
-- **NOTH Chat** (bottom bar; click to open, drag the top edge to resize) talks with a Local LLM. Switch **Read flow** / **Edit flow** ON or OFF; its edits land on the screen unsaved and Ctrl+Z undoes them. Attach files with 📎. With reasoning ON, the reasoning appears folded above each answer.
+- **NOTH Chat** (bottom bar; click to open, drag the top edge to resize) talks with a Local LLM. Switch **Read flow** / **Edit flow** ON or OFF; its edits land on the screen unsaved and Ctrl+Z undoes them. Attach files with the clip button. With reasoning ON, the reasoning streams in while it is written, then folds above the answer.
 
 ### Decisions model
 
@@ -243,7 +245,8 @@ Claude Code用のエージェント `agents/noth-workflow.md` を使うと、ワ
 | **メモリ** ◫ | ONを受けるたびにON/OFFを切り替え、その状態を保持します |
 | **枠** ⬚ | 名前の付いた範囲（例：フロントエンド／バックエンド）。AI向けの説明も書けます。枠の中にすっぽり入ったノードがその枠に属します。見出しをドラッグすると中のノードごと移動、枠線（辺でも角でも）をドラッグで大きさ変更。枠を消してもノードは残ります |
 | **Decisions AI** ◈ | Decisions model をインストールすると一覧に出ます。届いた値について、パソコン内のモデルに**質問**します（英語のみ）。**判断**：Yes の条件と No の条件を書きます。Yes の確率が**しきい値**（初期値80%）以上なら `yes`、それ以外は `no` へ送ります。**ルーター**：名前と「選ぶ条件」を持つ選択肢を2〜10個作ります。一番確率が高い選択肢へ送ります。値はそのまま次へ渡し、そのあと `完了` が ON を送ります。詳細パネルの**テスト**欄で、答えごとの確率を確認できます |
-| **LLM** ✧ | Local LLM をインストールすると一覧に出ます。▶実行中、選んだモデルが届いた値（と添付ファイル。画像は画像対応モデルのみ）で**作業内容**どおりに作業し、答えを出力へ送り、`完了` で ON を送ります。推論 ON/OFF は対応モデルのみ表示。直前の推論は詳細パネルに出て、実行チャットには出ません。LLM が OFF・未インストールのときは値をそのまま渡します |
+| **LLM** | Local LLM をインストールすると一覧に出ます。▶実行中、選んだモデルが届いた値（と添付ファイル。画像は画像対応モデルのみ）で**作業内容**どおりに作業し、答えを出力へ送り、`完了` で ON を送ります。推論 ON/OFF は対応モデルのみ表示。推論は作業中に実行チャットへ流れます。LLM が OFF・未インストールのときは値をそのまま渡します |
+| **画像生成** | 画像モデルをインストールすると一覧に出ます。▶実行中、選んだモデルが**作業内容**と届いた値から画像を作ります。**縦横比**（8種類）、**画質** 720p／1080p／2K（Qwen-Image 2.1 のみ）／4K（4分の1の大きさで描いて拡大モデルで4倍。拡大モデル約64MBは初回に入れます）、**枚数** 1〜4、**形式** PNG／JPG／WebP（＋画質）、**シード**（毎回ちがう／固定）、**描かせたくないもの**（対応モデルのみ）、**添付画像を使う**（届いた最初の画像を元に描き直す・強さ）、**詳しい設定**（ステップ数・文章に従う強さ）。画像は出力へ送られ（画像が分かる LLM は見られます）、出力ノードにつなぐと実行チャットに出ます。画像モデルがないときは短いメモを渡します |
 | **出力** ▣ | 届いた最新の値を大きく表示し（回数付き）、開いている実行チャットにも出します。■停止で消えます |
 | **停止** ■ | シミュレーションを終了し、初期化します（■を押しても止まります） |
 
@@ -273,12 +276,13 @@ Claude Code用のエージェント `agents/noth-workflow.md` を使うと、ワ
 
 - **Local LLM → モデルを追加** で、このパソコンのメモリ（RAM）と VRAM を入力します（自動で入ります。GPU がなければ「なし」）。GPU があれば **CUDA**（NVIDIA・一番速い）か **Vulkan**（どの GPU でも）を選びます。一覧には各モデルのダウンロード量・使用メモリ・できること（画像・推論・ツール）・「VRAM に入る（速い）／RAM に入る／大きすぎる」が出て、合う上位2つに「おすすめ」が付きます。モデルと容量を確認するまでダウンロードはしません。
 - モデル：Qwen3.5 4B / 9B、Gemma 4 E4B / 12B / 26B A4B、Ministral 3 14B、Qwen3.6 27B / 35B A3B。複数入れられ、削除と CPU / Vulkan / CUDA の切り替えは ⚙設定です。
-- **モデルは同時に1つだけ**：Decisions model・LLM ノード・NOTH Chat は1本の順番待ちを共有します。必要なときに起動し、待ちがなくなるとすぐ止まります。
+- **画像モデル**：モデルを追加 → **画像生成** に FLUX.2 klein 4B（約8GB向け）、Z-Image Turbo（約16GB向け）、Qwen-Image 2.1（約32GB向け）が、サイズと使用メモリつきで出ます（おすすめは1つ）。最初の1つは画像生成の本体（stable-diffusion.cpp）も入れます。CUDA なら LLM 用に入っている部品を使い回します。削除と ON/OFF は ⚙設定。作った画像は一時フォルダに置かれ、NOTH の起動時と終了時に消えます。残したい画像はダウンロードしてください。
+- **モデルは同時に1つだけ**：Decisions model・LLM ノード・画像生成ノード・NOTH Chat は1本の順番待ちを共有します。必要なときに起動し、待ちがなくなるとすぐ止まります。
 
 ### 実行チャットと NOTH Chat
 
 - 実行ノードには詳細パネルで**ファイル**を添付できます。実行ノードのチャットボタンで右に**実行チャット**が開き、送った文章とファイルでその実行ノードが動きます。LLM ノードの推論はその場でチャットに流れ、**出力**ノードの結果がチャットに出ます。チャットの ▶ はノード自身の値とファイルで実行します。
-- 画面下の **NOTH Chat**（クリックで開く、上の縁をドラッグで高さ変更）は、パソコン内の LLM と話せます。**フロー読み／フロー書き**を ON/OFF でき、変更は未保存で反映され Ctrl+Z で戻せます。📎 でファイル添付、推論 ON なら答えの上に折りたたみで推論を表示します。
+- 画面下の **NOTH Chat**（クリックで開く、上の縁をドラッグで高さ変更）は、パソコン内の LLM と話せます。**フロー読み／フロー書き**を ON/OFF でき、変更は未保存で反映され Ctrl+Z で戻せます。クリップのボタンでファイル添付、推論 ON なら書いている途中から推論が流れ、終わると答えの上に折りたたまれます。
 
 ### Decisions model
 

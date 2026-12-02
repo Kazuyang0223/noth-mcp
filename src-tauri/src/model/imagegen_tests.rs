@@ -77,3 +77,52 @@ fn big_generated_images_can_be_read() {
     assert!(crate::attach::read(&p).is_err());
     assert_eq!(crate::attach::read_limit(&p, None).unwrap().kind, "image");
 }
+
+/// Real run: `NOTH_IMG_HOME=<home> cargo test -p noth --lib real_image -- --ignored --nocapture`
+/// (installs FLUX.2 klein 4B from files already in place, makes 2 JPGs, one 4K WebP, then cancels a job).
+#[test]
+#[ignore]
+fn real_image_generation() {
+    use super::image::ImageCfgIn;
+    use super::server::Model;
+    let home = std::path::PathBuf::from(std::env::var("NOTH_IMG_HOME").expect("NOTH_IMG_HOME"));
+    let root = state::root(&home);
+    let e = image_entry("flux2-klein-4b").unwrap();
+    let job = Job { image: Some(e), sd: Some(install::sd_plan(&root, Backend::Cuda)), upscaler: true, ..Job::none() };
+    println!("install total {} bytes (sd pins {})", job.total(), job.sd.as_ref().unwrap().pins.len());
+    let t = std::time::Instant::now();
+    install::run_job(&root, &job, &mut |_, _| {}, &|| false).unwrap();
+    println!("installed in {:?}", t.elapsed());
+    let mut s = state::load(&root);
+    s.backend = Backend::Cuda;
+    s.vram_gb = Some(12.0);
+    if !s.images.contains(&e.id.to_string()) {
+        s.images.push(e.id.into());
+    }
+    state::save(&root, &s).unwrap();
+    let m = Model::new(home.clone());
+    let cfg = |v: serde_json::Value| -> ImageCfgIn { serde_json::from_value(v).unwrap() };
+    let log = |i: u32, n: u32, a: u32, b: u32| println!("  image {i}/{n} step {a}/{b}");
+    let t = std::time::Instant::now();
+    let a = m.gen_image(e.id, &cfg(serde_json::json!({"model":"flux2-klein-4b","ratio":"16:9","quality":"1080p","count":2,"format":"jpg"})), "a lighthouse at dawn, watercolor", None, true, &log).unwrap();
+    println!("1080p x2 jpg in {:?}: {a:?}", t.elapsed());
+    assert_eq!(a.len(), 2);
+    assert_eq!(&fs::read(&a[0]).unwrap()[..2], &[0xff, 0xd8]);
+    let t = std::time::Instant::now();
+    let b = m.gen_image(e.id, &cfg(serde_json::json!({"model":"flux2-klein-4b","ratio":"16:9","quality":"4k","format":"webp","seed":3})), "a lighthouse at dawn, watercolor", None, true, &log).unwrap();
+    println!("4K webp in {:?}: {b:?} ({} bytes)", t.elapsed(), fs::metadata(&b[0]).unwrap().len());
+    assert_eq!(&fs::read(&b[0]).unwrap()[8..12], b"WEBP");
+    // redraw from the first image (init image + strength)
+    let img = crate::attach::read_limit(&a[0], None).unwrap().data_url.unwrap();
+    let c = m.gen_image(e.id, &cfg(serde_json::json!({"model":"flux2-klein-4b","ratio":"16:9","quality":"720p","use_ref":true,"strength":0.5})), "same scene at night", Some(&img), true, &log).unwrap();
+    println!("redraw: {c:?}");
+    // cancel after a moment
+    let m2 = m.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_secs(4));
+        m2.image_cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+    });
+    let r = m.gen_image(e.id, &cfg(serde_json::json!({"model":"flux2-klein-4b","quality":"1080p","count":4})), "a forest", None, false, &log);
+    println!("cancel -> {r:?}");
+    assert_eq!(r.unwrap_err(), "cancelled");
+}
