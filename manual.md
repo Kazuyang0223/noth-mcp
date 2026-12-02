@@ -1,4 +1,4 @@
-# NOTH Manual (v0.3)
+# NOTH Manual (v1.0)
 
 NOTH is a node editor for **AI workflows**. You lay out what an AI should do as nodes connected by signal edges,
 and save the result as a JSON file. That file is the instruction sheet: an AI reads it (directly, or through the
@@ -18,7 +18,7 @@ edges and nodes lighting up, so you can check the logic before an AI uses it. It
 
 ## 1. Install
 
-Run `installer/NOTH_0.3.0_x64-setup.exe` (Windows x64). It installs for the current user, without admin rights,
+Run `installer/NOTH_1.0.0_x64-setup.exe` (Windows x64). It installs for the current user, without admin rights,
 into `%LOCALAPPDATA%\NOTH\`:
 
 - `NOTH.exe`: the editor
@@ -76,6 +76,8 @@ The ready-made Claude Code agent `agents/noth-workflow.md` builds and edits work
 | **Memory** ◫ | ON/OFF in and out | Each ON flips it between ON and OFF, and it holds the result. Use it to remember a state |
 | **Frame** ⬚ | — | A named area (e.g. Frontend / Backend) with a note for the AI. Nodes that fit completely inside belong to it. Drag its title to move it with its nodes. Drag any edge of its border (or a corner) to resize it. Deleting a frame keeps its nodes |
 | **Decisions AI** ◈ | `enable` / `done` on top; in; answers | Shown in the palette once the **Decisions model** is installed. Asks the local model **Question** about the received value (English only). **Yes/No**: write when the answer is yes and when it is no; P(yes) ≥ **Threshold** (default 80%) sends the value to `yes`, otherwise to `no`. **Router**: 2–10 options, each with a name and a "choose when" text; the most likely option gets the value. The value is passed on unchanged, then `done` sends ON. The details panel has a **Try it** box that shows the probability of each answer |
+| **LLM** ✧ | `enable` / `done` on top; in; out | Shown once a Local LLM is installed. During ▶ Run the chosen local model follows **Instructions** with the received value and any attached files (images only for vision models), then sends its answer on `out` and ON on `done`. Reasoning ON/OFF appears for models that support it; the last reasoning shows in the details panel, never in the run chat. With the Local LLM OFF or missing, the value passes through unchanged |
+| **Output** ▣ | in (any) | Shows the latest value it received (large, with a count) and posts it to the open run chat. ■ Stop clears it |
 | **Stop** ■ | in (any) | Ends and resets the simulation. Click ■ to stop by hand |
 
 ## 5. Signals and edges
@@ -101,6 +103,17 @@ The ready-made Claude Code agent `agents/noth-workflow.md` builds and edits work
 - If a loop multiplies signals (more than 500 per simulated second), the simulation pauses and tells you. Press
   Stop to reset.
 - The simulation never changes the file.
+
+### Local LLM
+
+- **Local LLM → Add model** asks for this PC's RAM and VRAM (pre-filled; choose "None" without a GPU). With a GPU, choose **CUDA** (NVIDIA, fastest) or **Vulkan** (any GPU). The list shows each model's download size, memory use, abilities (images, reasoning, tools) and whether it fits in VRAM (fast), fits in RAM, or is too big; the two best fits are marked Recommended. Nothing downloads until you confirm the model and size.
+- Models: Qwen3.5 4B / 9B, Gemma 4 E4B / 12B / 26B A4B, Ministral 3 14B, Qwen3.6 27B / 35B A3B. Several can be installed; remove them and switch CPU / Vulkan / CUDA in ⚙ Settings.
+- **One model at a time:** the Decisions model, LLM nodes and NOTH Chat share one queue. The model process starts when needed and stops as soon as nothing is waiting.
+
+### Run chat and NOTH Chat
+
+- A Run node can have **files** (details panel). Click 💬 on a Run node to open the **run chat** on the right: what you send (text and files) starts that Run node, and what **Output** nodes show appears in the chat. ▶ in the chat runs it with the node's own value and files.
+- **NOTH Chat** (bottom bar; click to open, drag the top edge to resize) talks with a Local LLM. Switch **Read flow** / **Edit flow** ON or OFF; its edits land on the screen unsaved and Ctrl+Z undoes them. Attach files with 📎. With reasoning ON, the reasoning appears folded above each answer.
 
 ### Decisions model
 
@@ -167,7 +180,7 @@ display only.
 
 ---
 
-# NOTH マニュアル（日本語・v0.3）
+# NOTH マニュアル（日本語・v1.0）
 
 NOTHは、AIが従う**ワークフロー（指示書）**をノードとエッジで組み立てるエディタです。保存したJSONファイルが、そのままAIへの指示書になります。
 AIはファイルを直接読むか、同梱のMCPサーバー経由で読み、その流れどおりに作業します。
@@ -175,7 +188,7 @@ AIはファイルを直接読むか、同梱のMCPサーバー経由で読み、
 
 ## 1. インストール
 
-`installer/NOTH_0.3.0_x64-setup.exe` を実行します。管理者権限は要りません。`%LOCALAPPDATA%\NOTH\` に次の2つが入ります。
+`installer/NOTH_1.0.0_x64-setup.exe` を実行します。管理者権限は要りません。`%LOCALAPPDATA%\NOTH\` に次の2つが入ります。
 
 - `NOTH.exe`：エディタ本体
 - `noth-mcp.exe`：AIクライアントが起動するMCPサーバー
@@ -230,6 +243,8 @@ Claude Code用のエージェント `agents/noth-workflow.md` を使うと、ワ
 | **メモリ** ◫ | ONを受けるたびにON/OFFを切り替え、その状態を保持します |
 | **枠** ⬚ | 名前の付いた範囲（例：フロントエンド／バックエンド）。AI向けの説明も書けます。枠の中にすっぽり入ったノードがその枠に属します。見出しをドラッグすると中のノードごと移動、枠線（辺でも角でも）をドラッグで大きさ変更。枠を消してもノードは残ります |
 | **Decisions AI** ◈ | Decisions model をインストールすると一覧に出ます。届いた値について、パソコン内のモデルに**質問**します（英語のみ）。**判断**：Yes の条件と No の条件を書きます。Yes の確率が**しきい値**（初期値80%）以上なら `yes`、それ以外は `no` へ送ります。**ルーター**：名前と「選ぶ条件」を持つ選択肢を2〜10個作ります。一番確率が高い選択肢へ送ります。値はそのまま次へ渡し、そのあと `完了` が ON を送ります。詳細パネルの**テスト**欄で、答えごとの確率を確認できます |
+| **LLM** ✧ | Local LLM をインストールすると一覧に出ます。▶実行中、選んだモデルが届いた値（と添付ファイル。画像は画像対応モデルのみ）で**作業内容**どおりに作業し、答えを出力へ送り、`完了` で ON を送ります。推論 ON/OFF は対応モデルのみ表示。直前の推論は詳細パネルに出て、実行チャットには出ません。LLM が OFF・未インストールのときは値をそのまま渡します |
+| **出力** ▣ | 届いた最新の値を大きく表示し（回数付き）、開いている実行チャットにも出します。■停止で消えます |
 | **停止** ■ | シミュレーションを終了し、初期化します（■を押しても止まります） |
 
 ## 5. 信号とエッジ
@@ -253,6 +268,17 @@ Claude Code用のエージェント `agents/noth-workflow.md` を使うと、ワ
   **繰り返し**をオンにすると、信号が止まるたびに自動で再実行します。
 - 信号が増え続けるループ（1秒あたり500を超える）を検知すると、シミュレーションを一時停止して知らせます。
 - シミュレーションがファイルを変えることはありません。
+
+### Local LLM
+
+- **Local LLM → モデルを追加** で、このパソコンのメモリ（RAM）と VRAM を入力します（自動で入ります。GPU がなければ「なし」）。GPU があれば **CUDA**（NVIDIA・一番速い）か **Vulkan**（どの GPU でも）を選びます。一覧には各モデルのダウンロード量・使用メモリ・できること（画像・推論・ツール）・「VRAM に入る（速い）／RAM に入る／大きすぎる」が出て、合う上位2つに「おすすめ」が付きます。モデルと容量を確認するまでダウンロードはしません。
+- モデル：Qwen3.5 4B / 9B、Gemma 4 E4B / 12B / 26B A4B、Ministral 3 14B、Qwen3.6 27B / 35B A3B。複数入れられ、削除と CPU / Vulkan / CUDA の切り替えは ⚙設定です。
+- **モデルは同時に1つだけ**：Decisions model・LLM ノード・NOTH Chat は1本の順番待ちを共有します。必要なときに起動し、待ちがなくなるとすぐ止まります。
+
+### 実行チャットと NOTH Chat
+
+- 実行ノードには詳細パネルで**ファイル**を添付できます。実行ノードの 💬 で右に**実行チャット**が開き、送った文章とファイルでその実行ノードが動き、**出力**ノードの結果がチャットに出ます。チャットの ▶ はノード自身の値とファイルで実行します。
+- 画面下の **NOTH Chat**（クリックで開く、上の縁をドラッグで高さ変更）は、パソコン内の LLM と話せます。**フロー読み／フロー書き**を ON/OFF でき、変更は未保存で反映され Ctrl+Z で戻せます。📎 でファイル添付、推論 ON なら答えの上に折りたたみで推論を表示します。
 
 ### Decisions model
 
