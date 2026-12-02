@@ -15,6 +15,8 @@ export function AddModel() {
   const [noGpu, setNoGpu] = useState(false);
   const [gpus, setGpus] = useState<Gpu[]>([]);
   const [backend, setBackend] = useState<Backend>("cpu");
+  /** The user chose the runtime themself: keep it while it is still offered. */
+  const [chosen_, setChosen] = useState(false);
   const [rows, setRows] = useState<CatalogRow[]>([]);
   const [pick, setPick] = useState<string | null>(null);
 
@@ -33,7 +35,8 @@ export function AddModel() {
   const vramN = noGpu ? null : Number(vram) || 0;
   const choices = backendChoices(vramN, gpus);
   useEffect(() => {
-    setBackend((b) => (choices.length ? (choices.includes(b) ? b : choices[0]) : "cpu"));
+    // Default to the first choice (CUDA on NVIDIA) until the user picks one.
+    setBackend((b) => (choices.length ? (chosen_ && choices.includes(b) ? b : choices[0]) : "cpu"));
   }, [choices.join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
@@ -70,7 +73,7 @@ export function AddModel() {
         {choices.length > 0 && (
           <div className="row">
             <div className="grow">{t("llm.backend")}<small>{t(backend === "cuda" ? "llm.cudaHint" : "llm.vulkanHint")}</small></div>
-            <Segmented<Backend> value={backend} onChange={setBackend}
+            <Segmented<Backend> value={backend} onChange={(b) => { setChosen(true); setBackend(b); }}
               options={choices.map((c) => ({ v: c, label: c === "cuda" ? "CUDA" : "Vulkan" }))} />
           </div>
         )}

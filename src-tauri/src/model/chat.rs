@@ -40,13 +40,70 @@ pub fn parse_reply(v: &Value) -> Result<Reply, String> {
             }
         }
     }
-    let tool_calls = m["tool_calls"]
+    let mut tool_calls: Vec<Value> = m["tool_calls"]
         .as_array()
         .into_iter()
         .flatten()
         .map(|c| json!({ "id": c["id"], "name": c["function"]["name"], "arguments": c["function"]["arguments"] }))
         .collect();
+    // Some chat templates leave tool calls in the text instead; pick them out.
+    if tool_calls.is_empty() && content.contains("<tool_call>") {
+        let (rest, calls) = text_tool_calls(&content);
+        if !calls.is_empty() {
+            content = rest;
+            tool_calls = calls;
+        }
+    }
     Ok(Reply { content: content.trim().to_string(), reasoning, tool_calls })
+}
+
+/// `<tool_call>…</tool_call>` blocks in the text, in either form:
+/// `{"name":…, "arguments":{…}}` or `<function=name><parameter=key>value</parameter>…</function>`.
+fn text_tool_calls(text: &str) -> (String, Vec<Value>) {
+    let mut rest = String::new();
+    let mut calls = vec![];
+    let mut s = text;
+    while let Some(a) = s.find("<tool_call>") {
+        rest.push_str(&s[..a]);
+        let body_start = a + "<tool_call>".len();
+        let Some(b) = s[body_start..].find("</tool_call>") else {
+            rest.push_str(&s[a..]);
+            s = "";
+            break;
+        };
+        let body = s[body_start..body_start + b].trim();
+        s = &s[body_start + b + "</tool_call>".len()..];
+        let id = format!("call_{}", calls.len() + 1);
+        if let Ok(v) = serde_json::from_str::<Value>(body) {
+            if let Some(name) = v["name"].as_str() {
+                let args = match &v["arguments"] {
+                    Value::String(x) => x.clone(),
+                    Value::Null => "{}".into(),
+                    o => o.to_string(),
+                };
+                calls.push(json!({ "id": id, "name": name, "arguments": args }));
+            }
+            continue;
+        }
+        let Some(f) = body.find("<function=") else { continue };
+        let after = &body[f + "<function=".len()..];
+        let Some(gt) = after.find('>') else { continue };
+        let name = after[..gt].trim().to_string();
+        let mut args = serde_json::Map::new();
+        let mut p = &after[gt + 1..];
+        while let Some(i) = p.find("<parameter=") {
+            let q = &p[i + "<parameter=".len()..];
+            let Some(gt) = q.find('>') else { break };
+            let key = q[..gt].trim().to_string();
+            let Some(end) = q[gt + 1..].find("</parameter>") else { break };
+            let raw = q[gt + 1..gt + 1 + end].trim();
+            args.insert(key, serde_json::from_str(raw).unwrap_or_else(|_| Value::String(raw.to_string())));
+            p = &q[gt + 1 + end + "</parameter>".len()..];
+        }
+        calls.push(json!({ "id": id, "name": name, "arguments": Value::Object(args).to_string() }));
+    }
+    rest.push_str(s);
+    (rest, calls)
 }
 
 #[cfg(test)]
@@ -77,6 +134,27 @@ mod tests {
         let v = json!({"choices":[{"message":{"content":"<think>hmm</think>\nAnswer"}}]});
         let r = parse_reply(&v).unwrap();
         assert_eq!((r.content.as_str(), r.reasoning.as_deref()), ("Answer", Some("hmm")));
+    }
+
+    #[test]
+    fn parse_xml_tool_calls_left_in_text() {
+        let text = "I'll add it.\n<tool_call>\n<function=edit_flow>\n<parameter=nodes>\n[{\"ref\":\"t\",\"kind\":\"task\",\"title\":\"翻訳\"}]\n</parameter>\n<parameter=note>\nhello\n</parameter>\n</function>\n</tool_call>";
+        let r = parse_reply(&json!({"choices":[{"message":{"content": text}}]})).unwrap();
+        assert_eq!(r.content, "I'll add it.");
+        assert_eq!(r.tool_calls.len(), 1);
+        assert_eq!(r.tool_calls[0]["name"], json!("edit_flow"));
+        let args: Value = serde_json::from_str(r.tool_calls[0]["arguments"].as_str().unwrap()).unwrap();
+        assert_eq!(args["nodes"][0]["title"], json!("翻訳"));
+        assert_eq!(args["note"], json!("hello"));
+    }
+
+    #[test]
+    fn parse_json_tool_calls_left_in_text() {
+        let text = "<tool_call>\n{\"name\": \"read_flow\", \"arguments\": {}}\n</tool_call>";
+        let r = parse_reply(&json!({"choices":[{"message":{"content": text}}]})).unwrap();
+        assert_eq!(r.content, "");
+        assert_eq!(r.tool_calls[0]["name"], json!("read_flow"));
+        assert_eq!(r.tool_calls[0]["arguments"], json!("{}"));
     }
 
     #[test]
