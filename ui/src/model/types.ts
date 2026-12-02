@@ -10,7 +10,7 @@ export type PortRef = [string, string];
 
 /** ai outputs: `means` is "choose when" for that answer. */
 export interface Port { id: string; type: PType; name?: string; when?: Val[]; value?: Val; means?: string }
-export type AiMode = "yesno" | "choice";
+export type AiMode = "truefalse" | "choice";
 export interface AiCfg { mode: AiMode; question: string; threshold?: number }
 /** LLM node: which installed model, and reasoning ON/OFF. */
 export interface LlmCfg { model: string; think?: boolean }

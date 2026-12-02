@@ -8,14 +8,9 @@ import { useModel } from "../aimodel";
 import { useLlm } from "../llm";
 import { patchNode } from "../model/doc";
 import { GLYPH } from "./NodeCard";
+import { GROUPS } from "../model/kinds";
 
 type Item = Kind | "frame";
-const GROUPS: { key: string; kinds: Item[] }[] = [
-  { key: "flow", kinds: ["run", "task", "decision", "output", "stop"] },
-  { key: "logic", kinds: ["and", "or", "not", "xor", "nor", "nand", "xnor"] },
-  { key: "signal", kinds: ["gate", "pulse", "emit", "memory"] },
-  { key: "organize", kinds: ["frame"] },
-];
 
 /**
  * Drag a node kind onto the canvas. Uses pointer events rather than HTML5 drag-and-drop,
@@ -27,10 +22,10 @@ export function Palette() {
   const edit = useDoc((s) => s.edit);
   const installed = useModel((s) => s.installed);
   const llms = useLlm((s) => s.installed);
-  // Decisions AI / LLM nodes are offered once their models are installed.
-  const groups = GROUPS.map((g) => (g.key === "flow"
-    ? { ...g, kinds: ["run", "task", "decision", ...(installed ? ["ai"] : []), ...(llms.length ? ["llm"] : []), "output", "stop"] as Item[] }
-    : g));
+  // Local AI: Decisions AI / LLM nodes are offered once their models are installed.
+  const groups = GROUPS.map((g) => (g.key === "ai"
+    ? { ...g, kinds: [...(installed ? ["ai"] : []), ...(llms.length ? ["llm"] : [])] as Item[] }
+    : g)).filter((g) => g.kinds.length);
   const [drag, setDrag] = useState<{ k: Item; x: number; y: number } | null>(null);
 
   useEffect(() => {
@@ -62,7 +57,7 @@ export function Palette() {
     <>
       <div className="palette">
         {groups.map((g) => (
-          <div key={g.key} className="pgroup">
+          <div key={g.key} className={`pgroup cat-${g.key}`}>
             <div className="plabel">{t(`palette.${g.key}`)}</div>
             {g.kinds.map((k) => (
               <div key={k} className={`item k-${k}`}

@@ -3,6 +3,9 @@ import { listen } from "@tauri-apps/api/event";
 import type { Opened, Workflow } from "./model/types";
 import type { Att } from "./model/llm";
 
+export type OnDelta = (reasoning: string, answer: string) => void;
+let streams = 0;
+
 export interface CatalogRow {
   id: string; name: string; download_gb: number; mem_gb: number; vision: boolean; think: boolean; tools: boolean;
   installed: boolean; fit: "fast" | "fits" | "toobig"; recommended: boolean;
@@ -38,8 +41,17 @@ export const api = {
   llmRemove: (id: string) => invoke<void>("llm_remove", { id }),
   llmSetOn: (on: boolean) => invoke<void>("llm_set_on", { on }),
   runtimeSet: (backend: "cpu" | "vulkan" | "cuda") => invoke<void>("runtime_set", { backend }),
-  llmChat: (model: string, messages: unknown[], think?: boolean, tools?: unknown[], keep = false) =>
-    invoke<LlmReply>("llm_chat", { model, messages, think, tools, keep }),
+  /** One chat turn. With `on`, each new piece of reasoning (r) and answer (c) arrives while it is written. */
+  llmChat: async (model: string, messages: unknown[], think?: boolean, tools?: unknown[], keep = false, on?: OnDelta) => {
+    if (!on) return invoke<LlmReply>("llm_chat", { model, messages, think, tools, keep });
+    const streamId = `s${Date.now()}-${++streams}`;
+    const stop = await listen<{ id: string; r: string; c: string }>("llm-delta", (e) => { if (e.payload.id === streamId) on(e.payload.r, e.payload.c); });
+    try {
+      return await invoke<LlmReply>("llm_chat", { model, messages, think, tools, keep, streamId });
+    } finally {
+      stop();
+    }
+  },
   check: (wf: Workflow) => invoke<unknown[]>("wf_check", { wf }),
   readAttachment: (path: string) => invoke<Att>("read_attachment", { path }),
   modelDecide: (state: string, question: string, options: { name: string; means: string }[], keep = false) =>

@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { addPort, patchNode, removeItems, useDoc } from "../model/doc";
-import { KINDS, isLogic } from "../model/kinds";
+import { KINDS, categoryOf, isLogic } from "../model/kinds";
 import type { Port, Val, WNode } from "../model/types";
 import { useSim } from "../sim/useSim";
 import { useModel } from "../aimodel";
@@ -10,6 +10,7 @@ import { fireRun, useRunChat } from "../chat/run";
 import { removeAiOption } from "../model/ai";
 import { boardRows, D_ROW, WiringBoard } from "./DecisionBoard";
 import { useStore, useT } from "../store";
+import { Icon } from "../ui/Icon";
 
 export const GLYPH: Record<string, string> = {
   task: "▭", decision: "◇", and: "∧", or: "∨", not: "¬", xor: "⊕", nor: "⊽", nand: "⊼", xnor: "⊙",
@@ -86,7 +87,7 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
     />
   );
 
-  const cls = ["node", `k-${n.kind}`, `s-${status}`, small ? "small" : "", selected ? "selected" : "", lit ? "lit" : "", data.touched ? "touched" : ""].join(" ");
+  const cls = ["node", `k-${n.kind}`, `cat-${categoryOf(n.kind)}`, `s-${status}`, small ? "small" : "", selected ? "selected" : "", lit ? "lit" : "", data.touched ? "touched" : ""].join(" ");
   const simAct = (e: React.MouseEvent) => {
     e.stopPropagation();
     const wf = useDoc.getState().wf;
@@ -158,14 +159,14 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
         <span className="title">{n.title || t(`kind.${n.kind}`)}</span>
         <span className="id">{id}</span>
         {n.kind === "run" && (
-          <button className="chatbtn nodrag" onClick={(e) => { e.stopPropagation(); useRunChat.getState().open(id); }} title={t("chat.openInChat")}>💬</button>
+          <button className="chatbtn nodrag" onClick={(e) => { e.stopPropagation(); useRunChat.getState().open(id); }} title={t("chat.openInChat")}><Icon name="chat" size={13} /></button>
         )}
         {(n.kind === "run" || n.kind === "stop") && (
           <button className={`simbtn nodrag ${n.kind}`} onClick={simAct} title={t(n.kind === "run" ? "sim.run" : "sim.stop")}>
             {n.kind === "run" ? "▶" : "■"}
           </button>
         )}
-        {ai && <span className="aimode">{t(n.ai?.mode === "choice" ? "ai.router" : "ai.yesno")}</span>}
+        {ai && <span className="aimode">{t(n.ai?.mode === "choice" ? "ai.router" : "ai.truefalse")}</span>}
       </div>
       {Array.from({ length: rows }, (_, i) => (
         <div className="prow" key={i}>

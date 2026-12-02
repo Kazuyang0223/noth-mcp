@@ -276,18 +276,36 @@ pub fn runtime_set(app: AppHandle, m: State<'_, Arc<Model>>, backend: Backend) -
     start_job(app, m.inner(), format!("runtime-{}", backend.name()), Job { runtime: Some(backend), model: None }, |_| Ok(()))
 }
 
+#[derive(Clone, Serialize)]
+struct Delta {
+    id: String,
+    r: String,
+    c: String,
+}
+
 /// One chat turn with a Local LLM (LLM nodes and NOTH Chat). Waits its turn in the shared queue.
+/// With `stream_id`, each new piece of reasoning/answer is sent as an "llm-delta" event while it is written.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn llm_chat(
+    app: AppHandle,
     m: State<'_, Arc<Model>>,
     model: String,
     messages: Vec<serde_json::Value>,
     think: Option<bool>,
     tools: Option<Vec<serde_json::Value>>,
     keep: Option<bool>,
+    stream_id: Option<String>,
 ) -> R<chat::Reply> {
     let m = m.inner().clone();
-    tauri::async_runtime::spawn_blocking(move || m.chat(&model, &messages, think, &tools.unwrap_or_default(), keep.unwrap_or(false)))
+    tauri::async_runtime::spawn_blocking(move || {
+        let on = |r: &str, c: &str| {
+            if let Some(id) = &stream_id {
+                let _ = app.emit("llm-delta", Delta { id: id.clone(), r: r.to_string(), c: c.to_string() });
+            }
+        };
+        m.chat(&model, &messages, think, &tools.unwrap_or_default(), keep.unwrap_or(false), &on)
+    })
         .await
         .map_err(|e| e.to_string())?
 }

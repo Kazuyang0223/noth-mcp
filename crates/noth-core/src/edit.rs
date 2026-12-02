@@ -242,6 +242,7 @@ pub fn put(w: &mut Workflow, r: PutReq) -> Result<Map<String, Value>> {
         if let Some((p, s)) = fitted { fr.pos = p; fr.size = s; }
     }
 
+    crate::validate::upgrade(&mut work);
     validate(&work)?;
     *w = work;
     Ok(out)

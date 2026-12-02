@@ -102,8 +102,10 @@ pub struct Port {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AiMode {
-    /// Answer yes or no: P(yes) >= threshold goes to "yes", otherwise "no".
-    YesNo,
+    /// Answer True or False: P(true) >= threshold goes to "true", otherwise "false".
+    /// (0.3 files said "yesno" with yes/no outputs; those are read as this.)
+    #[serde(alias = "yesno")]
+    TrueFalse,
     /// Pick one of the outputs (each output is an option).
     Choice,
 }
@@ -115,7 +117,7 @@ pub struct AiCfg {
     pub mode: AiMode,
     #[serde(default)]
     pub question: String,
-    /// yesno: minimum P(yes) for "yes" (0..1, default 0.8).
+    /// truefalse: minimum P(true) for "true" (0..1, default 0.8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub threshold: Option<f64>,
 }
@@ -272,7 +274,7 @@ impl Node {
             rules: vec![],
             cases: vec![],
             value: None,
-            ai: (kind == Kind::Ai).then(|| AiCfg { mode: AiMode::YesNo, question: String::new(), threshold: Some(0.8) }),
+            ai: (kind == Kind::Ai).then(|| AiCfg { mode: AiMode::TrueFalse, question: String::new(), threshold: Some(0.8) }),
             llm: (kind == Kind::Llm).then(|| LlmCfg { model: String::new(), think: None }),
             files: vec![],
             pos: [0.0, 0.0],

@@ -6,6 +6,7 @@ import { addNode, connect, patchNode, useDoc } from "../model/doc";
 import type { Workflow } from "../model/types";
 import { EDGE_MS } from "../sim/engine";
 import { useSim } from "../sim/useSim";
+import { llmBus } from "./live";
 import { fireRun, useRunChat } from "./run";
 
 function flow(): Workflow {
@@ -30,11 +31,29 @@ describe("run chat", () => {
     useRunChat.getState().open("n1");
     await useRunChat.getState().send("hello", [{ name: "x.md", kind: "text", text: "x" }]);
     const b = useRunChat.getState().bubbles;
-    expect(b[0]).toMatchObject({ from: "user", text: "hello", files: ["x.md"] });
+    expect(b[0]).toMatchObject({ from: "user", text: "hello", files: [{ name: "x.md", kind: "text" }] });
     const input = spy.mock.calls[0][2]!;
     expect(input.text).toBe("hello");
     expect(input.att!.map((a) => a.name)).toEqual(["notes.txt", "x.md"]);
     spy.mockRestore();
+  });
+
+  it("an LLM node's reasoning streams into the open chat", () => {
+    useRunChat.getState().open("n1");
+    llmBus.emit({ node: "n9", title: "Summarise", phase: "start" });
+    llmBus.emit({ node: "n9", phase: "delta", r: "Reading " });
+    llmBus.emit({ node: "n9", phase: "delta", r: "the text." });
+    expect(useRunChat.getState().bubbles.at(-1)).toMatchObject({ from: "llm", title: "Summarise", reasoning: "Reading the text.", live: true });
+    llmBus.emit({ node: "n9", phase: "end" });
+    expect(useRunChat.getState().bubbles.at(-1)).toMatchObject({ from: "llm", live: false });
+  });
+
+  it("an LLM step with no reasoning leaves no bubble once done", () => {
+    useRunChat.getState().open("n1");
+    llmBus.emit({ node: "n9", title: "Summarise", phase: "start" });
+    expect(useRunChat.getState().bubbles.at(-1)).toMatchObject({ from: "llm", live: true });
+    llmBus.emit({ node: "n9", phase: "end" });
+    expect(useRunChat.getState().bubbles.length).toBe(0);
   });
 
   it("values shown by Output nodes become chat bubbles, in order", async () => {

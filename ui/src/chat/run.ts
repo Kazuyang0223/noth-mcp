@@ -1,5 +1,5 @@
 // The run chat (right side): bound to one Run node. What you send starts that Run node; what Output nodes
-// show comes back here. Nothing else (LLM work, reasoning) appears in it. Not saved in the file.
+// show comes back here, and LLM nodes' reasoning streams in while they work. Not saved in the file.
 import { create } from "zustand";
 import { api } from "../api";
 import type { Att } from "../model/llm";
@@ -7,8 +7,19 @@ import { useDoc } from "../model/doc";
 import type { Val } from "../model/types";
 import { useSim } from "../sim/useSim";
 import { useStore } from "../store";
+import { fileViews, llmBus, type FileView } from "./live";
 
-export interface Bubble { id: number; from: "user" | "out"; text: string; files?: string[]; node?: string }
+export interface Bubble {
+  id: number;
+  from: "user" | "out" | "llm";
+  text: string;
+  files?: FileView[];
+  node?: string;
+  /** llm: the node's title, its reasoning so far, and whether it is still working */
+  title?: string;
+  reasoning?: string;
+  live?: boolean;
+}
 
 interface RunChat {
   runId: string | null;
@@ -47,7 +58,7 @@ export const useRunChat = create<RunChat>((set, get) => ({
   send: async (text, att) => {
     const runId = get().runId;
     if (!runId) return;
-    set({ bubbles: [...get().bubbles, { id: ++seq, from: "user", text, files: att.length ? att.map((a) => a.name) : undefined }] });
+    set({ bubbles: [...get().bubbles, { id: ++seq, from: "user", text, files: fileViews(att) }] });
     await fireRun(runId, text, att);
   },
 }));
@@ -57,4 +68,20 @@ useSim.getState().setOnOutput((o) => {
   const c = useRunChat.getState();
   if (!c.runId) return;
   useRunChat.setState({ bubbles: [...c.bubbles, { id: ++seq, from: "out", text: show(o.value), node: o.node }] });
+});
+
+// LLM nodes: one bubble per piece of work, with the reasoning as it is written.
+llmBus.on((e) => {
+  const c = useRunChat.getState();
+  if (!c.runId) return;
+  const live = (b: Bubble) => b.from === "llm" && b.node === e.node && b.live;
+  if (e.phase === "start") {
+    useRunChat.setState({ bubbles: [...c.bubbles, { id: ++seq, from: "llm", text: "", node: e.node, title: e.title, reasoning: "", live: true }] });
+  } else if (e.phase === "delta") {
+    useRunChat.setState({ bubbles: c.bubbles.map((b) => (live(b) ? { ...b, reasoning: (b.reasoning ?? "") + e.r } : b)) });
+  } else {
+    useRunChat.setState({
+      bubbles: c.bubbles.flatMap((b) => (live(b) ? (b.reasoning?.trim() ? [{ ...b, live: false }] : []) : [b])),
+    });
+  }
 });

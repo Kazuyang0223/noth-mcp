@@ -325,8 +325,8 @@ describe("sim engine", () => {
 });
 
 describe("sim: Decisions AI", () => {
-  // run → ai → (yes: task n3, no: task n4)
-  const aw = () => wf(["run", "ai", "task", "task"], [["n1.o1", "n2.i1"], ["n2.yes", "n3.i1"], ["n2.no", "n4.i1"]], { n1: { value: "hello" } });
+  // run → ai → (true: task n3, false: task n4)
+  const aw = () => wf(["run", "ai", "task", "task"], [["n1.o1", "n2.i1"], ["n2.true", "n3.i1"], ["n2.false", "n4.i1"]], { n1: { value: "hello" } });
 
   it("a value arriving asks the model and waits", () => {
     const w = aw();
@@ -342,7 +342,7 @@ describe("sim: Decisions AI", () => {
     s = takeAsks(s).state;
     s = started(s, "n2");
     expect(st(s, "n2")).toBe("run");
-    s = answer(s, w, "n2", "no", s.epoch, rng0);
+    s = answer(s, w, "n2", "false", s.epoch, rng0);
     expect(st(s, "n2")).toBe("done");
     s = run(s, w, EDGE_MS + 100);
     expect(st(s, "n4")).toBe("run");
@@ -363,7 +363,7 @@ describe("sim: Decisions AI", () => {
     const old = s.epoch;
     const r = init(w);
     expect(r.epoch).not.toBe(old);
-    const after = answer(r, w, "n2", "yes", old, rng0);
+    const after = answer(r, w, "n2", "true", old, rng0);
     expect(after.flights).toEqual([]);
     expect(st(after, "n2")).toBe("idle");
   });
@@ -374,7 +374,7 @@ describe("sim: Decisions AI", () => {
     s = takeAsks(s).state;
     s = run(fire(s, w, "n1", rng0), w, EDGE_MS + 100);
     expect(takeAsks(s).asks).toEqual([]);
-    s = answer(s, w, "n2", "yes", s.epoch, rng0);
+    s = answer(s, w, "n2", "true", s.epoch, rng0);
     expect(takeAsks(s).asks.map((a) => a.node)).toEqual(["n2"]);
   });
 

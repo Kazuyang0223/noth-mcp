@@ -1,4 +1,4 @@
-// Details panel for an LLM node: instructions, which model, reasoning ON/OFF, and the last reasoning.
+// Details panel for an LLM node: instructions, which model, reasoning ON/OFF (the reasoning itself shows in the run chat).
 import { modelName, useLlm } from "../llm";
 import { patchNode, useDoc } from "../model/doc";
 import type { WNode } from "../model/types";
@@ -11,7 +11,6 @@ export function LlmFields({ n }: { n: WNode }) {
   const edit = useDoc((s) => s.edit);
   const installed = useLlm((s) => s.installed);
   const catalog = useLlm((s) => s.catalog);
-  const reasoning = useLlm((s) => s.reasoning[n.id]);
   const model = n.llm?.model ?? "";
   const row = catalog.find((c) => c.id === model);
   const setLlm = (f: Partial<NonNullable<WNode["llm"]>>) => edit((w) => patchNode(w, n.id, { llm: { model, ...n.llm, ...f } }));
@@ -35,11 +34,6 @@ export function LlmFields({ n }: { n: WNode }) {
             {n.llm?.think ? "ON" : "OFF"}
           </label>
           <div className="hint" style={{ marginTop: 4 }}>{t("llm.reasoningHint")}</div>
-        </Row>
-      )}
-      {reasoning && (
-        <Row label={t("llm.lastReasoning")}>
-          <details className="reasoning"><summary>{t("llm.show")}</summary><pre>{reasoning}</pre></details>
         </Row>
       )}
     </>

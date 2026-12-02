@@ -75,7 +75,7 @@ The ready-made Claude Code agent `agents/noth-workflow.md` builds and edits work
 | **To ON** ⌁ | Signal in, ON/OFF out | Turns any value into a single ON pulse |
 | **Memory** ◫ | ON/OFF in and out | Each ON flips it between ON and OFF, and it holds the result. Use it to remember a state |
 | **Frame** ⬚ | — | A named area (e.g. Frontend / Backend) with a note for the AI. Nodes that fit completely inside belong to it. Drag its title to move it with its nodes. Drag any edge of its border (or a corner) to resize it. Deleting a frame keeps its nodes |
-| **Decisions AI** ◈ | `enable` / `done` on top; in; answers | Shown in the palette once the **Decisions model** is installed. Asks the local model **Question** about the received value (English only). **Yes/No**: write when the answer is yes and when it is no; P(yes) ≥ **Threshold** (default 80%) sends the value to `yes`, otherwise to `no`. **Router**: 2–10 options, each with a name and a "choose when" text; the most likely option gets the value. The value is passed on unchanged, then `done` sends ON. The details panel has a **Try it** box that shows the probability of each answer |
+| **Decisions AI** ◈ | `enable` / `done` on top; in; answers | Shown in the palette once the **Decisions model** is installed. Asks the local model **Question** about the received value (English only). **True/False**: write when the answer is true and when it is false; P(true) ≥ **Threshold** (default 80%) sends the value to `true`, otherwise to `false`. **Router**: 2–10 options, each with a name and a "choose when" text; the most likely option gets the value. The value is passed on unchanged, then `done` sends ON. The details panel has a **Try it** box that shows the probability of each answer |
 | **LLM** ✧ | `enable` / `done` on top; in; out | Shown once a Local LLM is installed. During ▶ Run the chosen local model follows **Instructions** with the received value and any attached files (images only for vision models), then sends its answer on `out` and ON on `done`. Reasoning ON/OFF appears for models that support it; the last reasoning shows in the details panel, never in the run chat. With the Local LLM OFF or missing, the value passes through unchanged |
 | **Output** ▣ | in (any) | Shows the latest value it received (large, with a count) and posts it to the open run chat. ■ Stop clears it |
 | **Stop** ■ | in (any) | Ends and resets the simulation. Click ■ to stop by hand |
@@ -112,7 +112,7 @@ The ready-made Claude Code agent `agents/noth-workflow.md` builds and edits work
 
 ### Run chat and NOTH Chat
 
-- A Run node can have **files** (details panel). Click 💬 on a Run node to open the **run chat** on the right: what you send (text and files) starts that Run node, and what **Output** nodes show appears in the chat. ▶ in the chat runs it with the node's own value and files.
+- A Run node can have **files** (details panel). Click the chat button on a Run node to open the **run chat** on the right: what you send (text and files) starts that Run node, LLM nodes' reasoning streams in while they work, and what **Output** nodes show appears in the chat. ▶ in the chat runs it with the node's own value and files.
 - **NOTH Chat** (bottom bar; click to open, drag the top edge to resize) talks with a Local LLM. Switch **Read flow** / **Edit flow** ON or OFF; its edits land on the screen unsaved and Ctrl+Z undoes them. Attach files with 📎. With reasoning ON, the reasoning appears folded above each answer.
 
 ### Decisions model
@@ -229,12 +229,12 @@ Claude Code用のエージェント `agents/noth-workflow.md` を使うと、ワ
 | ノード | 働き |
 |---|---|
 | **実行** ▶ | ▶を押すと値（またはON）を送ります。フローの起点です |
-| **タスク** ▭ | AIの作業1つ。**作業内容**に書きます。作業内容はノード上には出さず、詳細パネルで表示します。ノードの中はディシジョンと同じ配線盤です。「条件一致」では左の結果の値を出力へ線でつなぎ（●から●へドラッグ、線をクリックで削除）、「ALL」ではすべての出力につながります。「ALL ⇄／条件一致 ⇄」ボタンで切り替えます。信号が届くと始まり、終わると出力へ送ります。入力が複数ある場合は、どれか1つ届けば始まります（全部そろうのを待つなら手前にANDを置きます） |
+| **タスク** ▭ | AIの作業1つ。**作業内容**に書きます。作業内容はノード上には出さず、詳細パネルで表示します。ノードの中は Decisions と同じ配線盤です。「条件一致」では左の結果の値を出力へ線でつなぎ（●から●へドラッグ、線をクリックで削除）、「ALL」ではすべての出力につながります。「ALL ⇄／条件一致 ⇄」ボタンで切り替えます。信号が届くと始まり、終わると出力へ送ります。入力が複数ある場合は、どれか1つ届けば始まります（全部そろうのを待つなら手前にANDを置きます） |
 | 　出力 **ALL** | すべての出力へ送ります |
 | 　出力 **条件一致** | 各出力の**条件**（例：`ok, yes`）が、受けた値に合う出力だけへ送ります。**送る値**を設定すると、その値を送ります |
 | 　`有効化` | ONで有効、OFFで無効になります（灰色になり、届いた信号は捨てます）。未接続なら常に有効です |
 | 　`完了` | 終了時にONを1回送ります |
-| **ディシジョン** ◇ | ルーター。上段に有効化（OFFで止まる）と完了（振り分け後にON）があります。ノードの中に配線盤があります。左が「入力の値」（**＋ 入力値**で追加、ダブルクリックで名前変更、右クリックで削除）、右が出力（「それ以外」が一番上。ダブルクリックで出力する値を設定）。値の●から出力の●へドラッグすると接続、線をクリックすると削除します |
+| **Decisions** ◇ | ルーター。上段に有効化（OFFで止まる）と完了（振り分け後にON）があります。ノードの中に配線盤があります。左が「入力の値」（**＋ 入力値**で追加、ダブルクリックで名前変更、右クリックで削除）、右が出力（「それ以外」が一番上。ダブルクリックで出力する値を設定）。値の●から出力の●へドラッグすると接続、線をクリックすると削除します |
 | **AND / OR** | 入力がすべて信号なら、ANDは全入力がそろうと1回発火し、ORは届いた信号をそのまま通します。ON/OFFの入力が1つでもあれば論理ゲートになります（信号とON/OFFは混在可） |
 | **NOT / XOR / NOR / NAND / XNOR** | 論理ゲート。信号もON/OFFも入力できます。値が届いたらON（OFF / false / 0 / 空 はOFF） |
 | **ゲート** ⧖ | 届いた最新の値をためておき（オレンジ表示）、「開く」入力にONが来たときに出力します |
@@ -277,7 +277,7 @@ Claude Code用のエージェント `agents/noth-workflow.md` を使うと、ワ
 
 ### 実行チャットと NOTH Chat
 
-- 実行ノードには詳細パネルで**ファイル**を添付できます。実行ノードの 💬 で右に**実行チャット**が開き、送った文章とファイルでその実行ノードが動き、**出力**ノードの結果がチャットに出ます。チャットの ▶ はノード自身の値とファイルで実行します。
+- 実行ノードには詳細パネルで**ファイル**を添付できます。実行ノードのチャットボタンで右に**実行チャット**が開き、送った文章とファイルでその実行ノードが動きます。LLM ノードの推論はその場でチャットに流れ、**出力**ノードの結果がチャットに出ます。チャットの ▶ はノード自身の値とファイルで実行します。
 - 画面下の **NOTH Chat**（クリックで開く、上の縁をドラッグで高さ変更）は、パソコン内の LLM と話せます。**フロー読み／フロー書き**を ON/OFF でき、変更は未保存で反映され Ctrl+Z で戻せます。📎 でファイル添付、推論 ON なら答えの上に折りたたみで推論を表示します。
 
 ### Decisions model

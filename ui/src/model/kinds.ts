@@ -13,7 +13,7 @@ export function newNode(kind: Kind, id: string, pos: XY): WNode {
   const d = KINDS[kind];
   const n: WNode = { id, kind, in: clonePorts(d.in), out: clonePorts(d.out), pos: [Math.round(pos[0]), Math.round(pos[1])] };
   if (d.mode) n.mode = d.mode;
-  if (kind === "ai") n.ai = { mode: "yesno", question: "", threshold: 0.8 };
+  if (kind === "ai") n.ai = { mode: "truefalse", question: "", threshold: 0.8 };
   if (kind === "llm") n.llm = { model: "" };
   return n;
 }
@@ -29,3 +29,14 @@ export function nextId(prefix: string, ids: Iterable<string>): string {
   }
   return `${prefix}${max + 1}`;
 }
+
+/** Node categories (palette groups and node colors). */
+export type Category = "flow" | "logic" | "signal" | "ai" | "organize";
+export const GROUPS: { key: Category; kinds: (Kind | "frame")[] }[] = [
+  { key: "flow", kinds: ["run", "task", "decision", "output", "stop"] },
+  { key: "ai", kinds: ["ai", "llm"] },
+  { key: "logic", kinds: ["and", "or", "not", "xor", "nor", "nand", "xnor"] },
+  { key: "signal", kinds: ["gate", "pulse", "emit", "memory"] },
+  { key: "organize", kinds: ["frame"] },
+];
+export const categoryOf = (k: Kind | "frame"): Category => GROUPS.find((g) => g.kinds.includes(k))?.key ?? "flow";

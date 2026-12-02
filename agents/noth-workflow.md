@@ -34,7 +34,7 @@ You operate NOTH through the `noth` MCP tools only. You never edit files directl
 - For **loops**, connect a later output back to an earlier input. For example, Fix `o1` → Build `i1`.
 - **Group work** with frames: `frames:[{ref:"fe",name:"Frontend",note:"React + TypeScript",nodes:["a","b"]}]` in the same `put`. The frame is sized around its nodes. Use frames whenever the caller names areas (frontend/backend, phases, owners).
 - In a `decision`, list the input values in `cases`, set what each output sends with the output's `value`, and connect values to outputs with `rules:[{when:["A"],out:"o1"}]`.
-- **Let a small judgment pick the path** with `{kind:"ai",ai:{mode:"yesno",question:"Is this safe to run?",threshold:0.8},out:[{id:"yes",type:"sig",name:"yes",means:"reversible"},{id:"no",type:"sig",name:"no",means:"destructive"}]}` or `mode:"choice"` with outputs `o1..o10` (`name` = option, `means` = choose when). Questions and means are in English.
+- **Let a small judgment pick the path** with `{kind:"ai",ai:{mode:"truefalse",question:"Is this safe to run?",threshold:0.8},out:[{id:"true",type:"sig",name:"true",means:"reversible"},{id:"false",type:"sig",name:"false",means:"destructive"}]}` or `mode:"choice"` with outputs `o1..o10` (`name` = option, `means` = choose when). Questions and means are in English.
 - **Show a result to the user** with `{kind:"output"}` at the end of a path. **Local-model work** is `{kind:"llm", do:"<instructions>"}` (like a task; leave `llm.model` out unless the caller names one). A Run node can list input `files:["C:/path/a.pdf"]`.
 - Finish paths with `{kind:"stop"}` where the flow should end.
 - Leave out `pos`: new nodes are placed to the right of their `after` source.

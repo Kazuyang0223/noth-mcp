@@ -89,8 +89,9 @@ impl Model {
         Ok(port)
     }
 
-    /// Local LLM chat turn. `think` is ignored for models that cannot switch reasoning.
-    pub fn chat(&self, id: &str, messages: &[Value], think: Option<bool>, tools: &[Value], keep: bool) -> Result<super::chat::Reply, String> {
+    /// Local LLM chat turn, streamed: `on(reasoning, answer)` gets each new piece as it arrives.
+    /// `think` is ignored for models that cannot switch reasoning.
+    pub fn chat(&self, id: &str, messages: &[Value], think: Option<bool>, tools: &[Value], keep: bool, on: &dyn Fn(&str, &str)) -> Result<super::chat::Reply, String> {
         let root = self.root();
         let s = state::load(&root);
         let e = super::catalog::entry(id).ok_or_else(|| format!("unknown model {id}"))?;
@@ -100,14 +101,22 @@ impl Model {
         if !s.llm_on {
             return Err("Local LLM is OFF".into());
         }
-        let body = super::chat::body(messages, think.filter(|_| e.think), tools);
+        let body = super::chat::body(messages, think.filter(|_| e.think), tools, true);
         self.run(id, keep, |port| {
-            let v: Value = match ureq::post(&format!("http://127.0.0.1:{port}/v1/chat/completions")).timeout(Duration::from_secs(900)).send_json(body) {
-                Ok(r) => r.into_json().map_err(|e| e.to_string())?,
-                Err(ureq::Error::Status(_, r)) => r.into_json().unwrap_or(Value::Null),
+            let r = match ureq::post(&format!("http://127.0.0.1:{port}/v1/chat/completions")).timeout(Duration::from_secs(900)).send_json(body) {
+                Ok(r) => r,
+                Err(ureq::Error::Status(_, r)) => return super::chat::parse_reply(&r.into_json().unwrap_or(Value::Null)),
                 Err(e) => return Err(format!("the model did not answer: {e}")),
             };
-            super::chat::parse_reply(&v)
+            let mut st = super::chat::Stream::default();
+            for line in std::io::BufRead::lines(std::io::BufReader::new(r.into_reader())) {
+                let line = line.map_err(|e| format!("the model stopped answering: {e}"))?;
+                let (rs, c) = st.line(&line);
+                if !rs.is_empty() || !c.is_empty() {
+                    on(&rs, &c);
+                }
+            }
+            super::chat::parse_reply(&st.finish())
         })
     }
 

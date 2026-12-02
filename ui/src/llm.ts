@@ -5,13 +5,12 @@ import { api, type CatalogRow, type LlmStatus } from "./api";
 import { llmMessages } from "./model/llm";
 import { useSim, type LlmRunner } from "./sim/useSim";
 import { tNow, useStore } from "./store";
+import { llmBus } from "./chat/live";
 import type { Backend } from "./llmPick";
 
 interface LlmS extends LlmStatus {
   /** All catalog models (names, abilities, installed flag). */
   catalog: CatalogRow[];
-  /** Last reasoning per LLM node (shown in its details). */
-  reasoning: Record<string, string>;
   refresh: () => Promise<void>;
   install: (id: string, backend: Backend) => Promise<void>;
   remove: (id: string) => Promise<void>;
@@ -28,9 +27,14 @@ const runNode: LlmRunner = async (n, value, att, keep) => {
   const model = n.llm?.model && s.installed.includes(n.llm.model) ? n.llm.model : s.installed[0];
   if (!model) throw new Error("no model");
   const row = s.catalog.find((c) => c.id === model);
-  const r = await api.llmChat(model, llmMessages(n, value, att, !!row?.vision), row?.think ? n.llm?.think ?? false : undefined, [], keep);
-  if (r.reasoning) useLlm.setState({ reasoning: { ...useLlm.getState().reasoning, [n.id]: r.reasoning } });
-  return r.content;
+  llmBus.emit({ node: n.id, phase: "start", title: n.title || "LLM" });
+  try {
+    const r = await api.llmChat(model, llmMessages(n, value, att, !!row?.vision), row?.think ? n.llm?.think ?? false : undefined, [], keep,
+      (rs) => { if (rs) llmBus.emit({ node: n.id, phase: "delta", r: rs }); });
+    return r.content;
+  } finally {
+    llmBus.emit({ node: n.id, phase: "end" });
+  }
 };
 
 const feedSim = (s: { on: boolean; installed: string[] }) => useSim.getState().setLlm(s.on && s.installed.length ? runNode : null);
@@ -42,7 +46,6 @@ export const useLlm = create<LlmS>((set, get) => ({
   runtime_ready: false,
   installing: null,
   catalog: [],
-  reasoning: {},
   refresh: async () => {
     const [st, catalog] = await Promise.all([api.llmStatus(), api.llmCatalog()]);
     set({ ...st, catalog });
