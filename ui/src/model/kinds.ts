@@ -13,6 +13,7 @@ export function newNode(kind: Kind, id: string, pos: XY): WNode {
   const d = KINDS[kind];
   const n: WNode = { id, kind, in: clonePorts(d.in), out: clonePorts(d.out), pos: [Math.round(pos[0]), Math.round(pos[1])] };
   if (d.mode) n.mode = d.mode;
+  if (kind === "ai") n.ai = { mode: "yesno", question: "", threshold: 0.8 };
   return n;
 }
 

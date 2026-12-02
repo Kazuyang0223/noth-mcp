@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addNode, addPort, connect, patchNode } from "../model/doc";
 import type { Kind, PortRef, Workflow, WNode } from "../model/types";
-import { advance, EDGE_MS, fire, idle, init, TASK_MS, type SimState } from "./engine";
+import { advance, answer, EDGE_MS, fire, idle, init, started, takeAsks, TASK_MS, type SimState } from "./engine";
 
 const rng0 = () => 0;
 const rng9 = () => 0.99;
@@ -321,5 +321,67 @@ describe("sim engine", () => {
     expect(st(t, "n5")).toBe("off");
     t = run(fire(t, w2, "n1", rng0), w2, EDGE_MS * 2 + 100);
     expect(st(t, "n6")).toBe("idle");
+  });
+});
+
+describe("sim: Decisions AI", () => {
+  // run → ai → (yes: task n3, no: task n4)
+  const aw = () => wf(["run", "ai", "task", "task"], [["n1.o1", "n2.i1"], ["n2.yes", "n3.i1"], ["n2.no", "n4.i1"]], { n1: { value: "hello" } });
+
+  it("a value arriving asks the model and waits", () => {
+    const w = aw();
+    const s = run(fire(init(w), w, "n1", rng0), w, EDGE_MS + 100);
+    expect(st(s, "n2")).toBe("wait");
+    expect(s.asks).toEqual([{ node: "n2", value: "hello", epoch: s.epoch }]);
+    expect(idle(s)).toBe(false);
+  });
+
+  it("answer forwards the received value to the picked output and pulses done", () => {
+    const w = aw();
+    let s = run(fire(init(w), w, "n1", rng0), w, EDGE_MS + 100);
+    s = takeAsks(s).state;
+    s = started(s, "n2");
+    expect(st(s, "n2")).toBe("run");
+    s = answer(s, w, "n2", "no", s.epoch, rng0);
+    expect(st(s, "n2")).toBe("done");
+    s = run(s, w, EDGE_MS + 100);
+    expect(st(s, "n4")).toBe("run");
+    expect(s.nodes.n4.input).toBe("hello");
+    expect(st(s, "n3")).toBe("idle");
+  });
+
+  it("answer with no output picks at random", () => {
+    const w = aw();
+    let s = takeAsks(run(fire(init(w), w, "n1", rng0), w, EDGE_MS + 100)).state;
+    s = run(answer(s, w, "n2", null, s.epoch, rng0), w, EDGE_MS + 100);
+    expect(st(s, "n3")).toBe("run");
+  });
+
+  it("an answer from before a reset is ignored", () => {
+    const w = aw();
+    const s = run(fire(init(w), w, "n1", rng0), w, EDGE_MS + 100);
+    const old = s.epoch;
+    const r = init(w);
+    expect(r.epoch).not.toBe(old);
+    const after = answer(r, w, "n2", "yes", old, rng0);
+    expect(after.flights).toEqual([]);
+    expect(st(after, "n2")).toBe("idle");
+  });
+
+  it("a second value queues until the first is answered", () => {
+    const w = aw();
+    let s = run(fire(init(w), w, "n1", rng0), w, EDGE_MS + 100);
+    s = takeAsks(s).state;
+    s = run(fire(s, w, "n1", rng0), w, EDGE_MS + 100);
+    expect(takeAsks(s).asks).toEqual([]);
+    s = answer(s, w, "n2", "yes", s.epoch, rng0);
+    expect(takeAsks(s).asks.map((a) => a.node)).toEqual(["n2"]);
+  });
+
+  it("keeps waiting across workflow edits", () => {
+    const w = aw();
+    const s = run(fire(init(w), w, "n1", rng0), w, EDGE_MS + 100);
+    const s2 = advance(s, { ...w, name: "edited" }, 50, 1, rng0);
+    expect(st(s2, "n2")).toBe("wait");
   });
 });
