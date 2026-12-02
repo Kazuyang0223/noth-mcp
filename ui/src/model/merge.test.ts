@@ -100,7 +100,7 @@ describe("merge: Decisions AI", () => {
     const theirs = { ...base, nodes: base.nodes.map((n) => ({ ...n, ai: { ...n.ai!, question: "Is it safe?" } })) };
     const n = merge3(base, mine, theirs).nodes[0];
     const sigs = (n.out ?? []).filter((p) => p.type === "sig").map((p) => p.id);
-    expect(n.ai!.mode === "yesno" ? sigs : ["yes", "no"]).toEqual(["yes", "no"]);
+    expect(n.ai!.mode === "truefalse" ? sigs : ["true", "false"]).toEqual(["true", "false"]);
     expect(n.ai!.question).toBe("Is it safe?");
   });
 });

@@ -1,5 +1,5 @@
 //! Structural rules shared with the UI (see `schema/rule-cases.json`).
-use crate::model::{AiMode, Kind, Node, PType, Workflow, VERSION};
+use crate::model::{AiMode, Kind, Node, PType, Workflow, IMAGE_FORMATS, IMAGE_QUALITIES, IMAGE_RATIOS, VERSION};
 use crate::{NothError, Result};
 use serde_json::Value;
 use std::collections::HashSet;
@@ -10,7 +10,8 @@ fn bad(msg: impl Into<String>) -> NothError {
 
 /// Parse and validate a workflow document. Non-JSON, unknown fields/kinds and broken links are errors.
 pub fn parse(s: &str) -> Result<Workflow> {
-    let w: Workflow = serde_json::from_str(s)?;
+    let mut w: Workflow = serde_json::from_str(s)?;
+    upgrade(&mut w);
     validate(&w)?;
     Ok(w)
 }
@@ -44,7 +45,23 @@ fn scalar(v: &Value, what: &str) -> Result<()> {
     }
 }
 
-/// ai nodes: settings present; yesno has yes/no outputs; choice has 2..=10 options.
+/// Older shapes read as today's: a true/false ai node's "yes"/"no" outputs (and their edges) become "true"/"false".
+pub fn upgrade(w: &mut Workflow) {
+    for n in w.nodes.iter_mut().filter(|n| n.kind == Kind::Ai && n.ai.as_ref().is_some_and(|a| a.mode == AiMode::TrueFalse)) {
+        for (old, new) in [("yes", "true"), ("no", "false")] {
+            let Some(p) = n.outs.iter_mut().find(|p| p.id == old) else { continue };
+            p.id = new.into();
+            if p.name.as_deref().is_none_or(|x| x == old) {
+                p.name = Some(new.into());
+            }
+            for e in w.edges.iter_mut().filter(|e| e.from.0 == n.id && e.from.1 == old) {
+                e.from.1 = new.into();
+            }
+        }
+    }
+}
+
+/// ai nodes: settings present; truefalse has true/false outputs; choice has 2..=10 options.
 fn ai_rules(n: &Node) -> Result<()> {
     if n.kind != Kind::Ai {
         return match n.ai {
@@ -60,7 +77,7 @@ fn ai_rules(n: &Node) -> Result<()> {
     }
     let sigs: Vec<&str> = n.outs.iter().filter(|p| p.ty == PType::Sig).map(|p| p.id.as_str()).collect();
     match cfg.mode {
-        AiMode::YesNo if sigs != ["yes", "no"] => Err(bad(format!("node {}: yesno needs outputs yes and no", n.id))),
+        AiMode::TrueFalse if sigs != ["true", "false"] => Err(bad(format!("node {}: truefalse needs outputs true and false", n.id))),
         AiMode::Choice if !(2..=10).contains(&sigs.len()) => Err(bad(format!("node {}: choice needs 2 to 10 options", n.id))),
         _ => Ok(()),
     }
@@ -104,6 +121,30 @@ pub fn validate(w: &Workflow) -> Result<()> {
         ai_rules(n)?;
         if n.llm.is_some() != (n.kind == Kind::Llm) {
             return Err(bad(format!("node {}: llm settings belong to llm nodes only (and llm nodes need them)", n.id)));
+        }
+        if n.image.is_some() != (n.kind == Kind::Image) {
+            return Err(bad(format!("node {}: image settings belong to image nodes only (and image nodes need them)", n.id)));
+        }
+        if let Some(c) = &n.image {
+            let id = &n.id;
+            if !IMAGE_RATIOS.contains(&c.ratio.as_str()) {
+                return Err(bad(format!("node {id}: image ratio must be one of {}", IMAGE_RATIOS.join(", "))));
+            }
+            if !IMAGE_QUALITIES.contains(&c.quality.as_str()) {
+                return Err(bad(format!("node {id}: image quality must be one of {}", IMAGE_QUALITIES.join(", "))));
+            }
+            if !IMAGE_FORMATS.contains(&c.format.as_str()) {
+                return Err(bad(format!("node {id}: image format must be one of {}", IMAGE_FORMATS.join(", "))));
+            }
+            if !(1..=4).contains(&c.count) {
+                return Err(bad(format!("node {id}: image count must be 1 to 4")));
+            }
+            if c.jpeg_quality.is_some_and(|q| !(1..=100).contains(&q)) {
+                return Err(bad(format!("node {id}: image jpeg_quality must be 1 to 100")));
+            }
+            if c.strength.is_some_and(|s| !(0.0..=1.0).contains(&s)) {
+                return Err(bad(format!("node {id}: image strength must be between 0 and 1")));
+            }
         }
         if !n.files.is_empty() && n.kind != Kind::Run {
             return Err(bad(format!("node {}: only run nodes have files", n.id)));

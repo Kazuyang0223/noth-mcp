@@ -1,4 +1,4 @@
-// The run chat on the right: send text + files into a Run node; Output nodes answer here.
+// The run chat on the right: send text + files into a Run node; LLM nodes' reasoning and Output nodes answer here.
 import { useEffect, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
@@ -6,6 +6,10 @@ import { fireRun, useRunChat } from "../chat/run";
 import { useDoc } from "../model/doc";
 import type { Att } from "../model/llm";
 import { useStore, useT } from "../store";
+import { Icon } from "../ui/Icon";
+import { Composer, FileCards, Md, Thinking } from "./ChatParts";
+import { ImageGrid } from "./ImageGrid";
+import { clampWidth, loadWidth, RC_DEFAULT, saveWidth } from "./rcwidth";
 
 /** Ask for files; returns their paths. */
 export async function pickFilePaths(): Promise<string[]> {
@@ -29,50 +33,74 @@ export function RunChat() {
   const runId = useRunChat((s) => s.runId);
   const bubbles = useRunChat((s) => s.bubbles);
   const run = useDoc((s) => s.wf.nodes.find((n) => n.id === runId));
-  const [text, setText] = useState("");
-  const [att, setAtt] = useState<Att[]>([]);
   const list = useRef<HTMLDivElement>(null);
-  useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight, behavior: "smooth" }); }, [bubbles.length]);
+  const last = bubbles.at(-1);
+  useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }); }, [bubbles.length, last?.reasoning, last?.progress?.image]);
   useEffect(() => { if (runId && !run) useRunChat.getState().close(); }, [runId, run]);
+  const [width, setWidth] = useState(() => clampWidth(loadWidth(), window.innerWidth));
+  const open = !!(runId && run);
+  // Toasts and the download card move left of the open chat.
+  useEffect(() => {
+    const root = document.documentElement.style;
+    if (open) root.setProperty("--rc-w", `${width}px`);
+    else root.removeProperty("--rc-w");
+    return () => { root.removeProperty("--rc-w"); };
+  }, [open, width]);
+  useEffect(() => {
+    const fit = () => setWidth((w) => clampWidth(w, window.innerWidth));
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
+  /** Drag the left edge to make the chat wider or narrower. */
+  const drag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, w0 = width;
+    let w = w0;
+    const move = (m: PointerEvent) => { w = clampWidth(w0 + (x0 - m.clientX), window.innerWidth); setWidth(w); };
+    const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); saveWidth(w); };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+  };
   if (!runId || !run) return null;
 
-  const send = async () => {
-    if (!text.trim() && !att.length) return;
-    const [x, a] = [text, att];
-    setText("");
-    setAtt([]);
-    await useRunChat.getState().send(x, a);
-  };
-
   return (
-    <aside className="runchat" onKeyDown={(e) => { if (!(e.ctrlKey || e.metaKey)) e.stopPropagation(); }}>
+    <aside className="runchat" style={{ width }} onKeyDown={(e) => { if (!(e.ctrlKey || e.metaKey)) e.stopPropagation(); }}>
+      <div className="rc-resize" role="separator" aria-orientation="vertical" title={t("chat.resize")} onPointerDown={drag}
+        onDoubleClick={() => { setWidth(clampWidth(RC_DEFAULT, window.innerWidth)); saveWidth(RC_DEFAULT); }} />
       <header>
-        <span className="rc-title">▶ {run.title || t("kind.run")}</span>
+        <span className="rc-title">{run.title || t("kind.run")}</span>
         <span className="badge">{run.id}</span>
         <span className="spacer" />
-        <button className="icon-btn" title={t("chat.runNow")} onClick={() => fireRun(run.id)}>▶</button>
-        <button className="icon-btn" aria-label={t("detail.close")} onClick={() => useRunChat.getState().close()}>✕</button>
+        <button className="nc-icon" title={t("chat.runNow")} onClick={() => fireRun(run.id)}><Icon name="play" /></button>
+        <button className="nc-icon" aria-label={t("detail.close")} onClick={() => useRunChat.getState().close()}><Icon name="close" /></button>
       </header>
       <div className="rc-list" ref={list}>
         {!bubbles.length && <div className="rc-empty">{t("chat.runEmpty")}</div>}
-        {bubbles.map((b) => (
+        {bubbles.map((b) => b.from === "llm" ? (
+          <div key={b.id} className="rc-step">
+            <span className="rc-step-name">{b.title}</span>
+            {b.reasoning ? <Thinking text={b.reasoning} live={!!b.live} label={t("nchat.reasoning")} />
+              : b.progress ? (
+                <div className="gen-progress">
+                  <span>{b.progress.steps ? t("image.working", { i: b.progress.image, n: b.progress.count, s: b.progress.step, t: b.progress.steps }) : t("image.finishing", { i: b.progress.image, n: b.progress.count })}</span>
+                  <div className="gen-bar"><i style={{ width: `${Math.round((((b.progress.image - 1) + (b.progress.steps ? b.progress.step / b.progress.steps : 0.9)) / Math.max(1, b.progress.count)) * 100)}%` }} /></div>
+                </div>
+              ) : <div className="dots"><span /><span /><span /></div>}
+          </div>
+        ) : (
           <div key={b.id} className={`bubble ${b.from}`}>
-            {b.text && <div className="btext">{b.text}</div>}
-            {b.files && <div className="bfiles">{b.files.map((f) => <span key={f}>📎 {f}</span>)}</div>}
+            {b.files && <FileCards files={b.files} />}
+            {b.images && <ImageGrid images={b.images} />}
+            {b.text && (b.from === "out" ? <div className="btext"><Md text={b.text} /></div> : <div className="btext">{b.text}</div>)}
           </div>
         ))}
       </div>
-      {att.length > 0 && (
-        <div className="rc-att">
-          {att.map((a, i) => <span key={i} className="chip">📎 {a.name}<button onClick={() => setAtt(att.filter((_, j) => j !== i))}>✕</button></span>)}
-        </div>
-      )}
-      <div className="rc-input">
-        <button className="icon-btn" title={t("chat.attach")} onClick={async () => setAtt([...att, ...(await pickFiles())])}>📎</button>
-        <textarea className="textarea" rows={2} value={text} placeholder={t("chat.runPlaceholder")}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) { e.preventDefault(); send(); } }} />
-        <button className="btn primary" onClick={send} disabled={!text.trim() && !att.length}>{t("chat.send")}</button>
+      <div className="rc-foot">
+        <Composer placeholder={t("chat.runPlaceholder")} onPick={pickFiles} onSend={(x, a) => { void useRunChat.getState().send(x, a); }} />
       </div>
     </aside>
   );

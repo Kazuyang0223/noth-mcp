@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, onAiRequest, onFileChanged } from "./api";
 import { startModel } from "./aimodel";
 import { startLlm } from "./llm";
+import { startImage } from "./image";
 import { AddModel } from "./panels/AddModel";
 import { RunChat } from "./panels/RunChat";
 import { NothChat } from "./panels/NothChat";
@@ -16,6 +17,7 @@ import { useSim } from "./sim/useSim";
 import { tNow, useStore } from "./store";
 import { Confirm } from "./ui/Confirm";
 import { TitleBar } from "./ui/TitleBar";
+import { DownloadCard } from "./ui/DownloadCard";
 
 let booted: Promise<void> | null = null;
 /** Runs once even under StrictMode's double effects. */
@@ -31,6 +33,7 @@ export function App() {
     bootOnce();
     startModel();
     startLlm();
+    startImage();
     const unFile = onFileChanged((c) => externalChange(c.path, c.wf));
     const win = getCurrentWindow();
     const unClose = win.onCloseRequested(async (e) => {
@@ -121,6 +124,7 @@ export function App() {
         <Confirm />
         <div className="toasts">
           {toasts.map((x) => <div key={x.id} className={`toast${x.err ? " err" : ""}`}>{x.text}</div>)}
+          <DownloadCard />
         </div>
       </div>
     </ReactFlowProvider>

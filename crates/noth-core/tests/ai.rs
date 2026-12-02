@@ -24,9 +24,9 @@ fn ai_node_roundtrips() {
     let n = &w.nodes[0];
     assert_eq!(n.kind, Kind::Ai);
     let cfg = n.ai.as_ref().unwrap();
-    assert_eq!(cfg.mode, AiMode::YesNo);
+    assert_eq!(cfg.mode, AiMode::TrueFalse);
     assert_eq!(cfg.question, "Is this safe?");
-    assert_eq!(n.out_port("yes").unwrap().means.as_deref(), Some("Reversible"));
+    assert_eq!(n.out_port("true").unwrap().means.as_deref(), Some("Reversible"));
     let back = parse(&serde_json::to_string(&w).unwrap()).unwrap();
     assert_eq!(back, w);
 }
@@ -45,9 +45,22 @@ fn ai_choice_needs_2_to_10() {
 }
 
 #[test]
-fn ai_yesno_needs_yes_no_ports() {
+fn ai_truefalse_needs_true_false_ports() {
     let s = AI.replace(r#""id":"no""#, r#""id":"nah""#);
     assert!(parse(&s).is_err());
+}
+
+/// 0.3 files said yesno with yes/no outputs; they open as truefalse with true/false, edges included.
+#[test]
+fn old_yesno_file_opens_as_true_false() {
+    let s = AI.replace(r#""edges":[]"#, r#""edges":[{"id":"e1","from":["n7","yes"],"to":["n7","i1"],"type":"sig"}]"#);
+    let w = parse(&s).unwrap();
+    let n = &w.nodes[0];
+    let outs: Vec<(&str, Option<&str>)> = n.outs.iter().map(|p| (p.id.as_str(), p.name.as_deref())).collect();
+    assert_eq!(outs, vec![("done", Some("done")), ("true", Some("true")), ("false", Some("false"))]);
+    assert_eq!(w.edges[0].from, ("n7".to_string(), "true".to_string()));
+    let text = serde_json::to_string(&w).unwrap();
+    assert!(text.contains(r#""mode":"truefalse""#), "{text}");
 }
 
 #[test]
@@ -59,9 +72,9 @@ fn ai_threshold_in_range() {
 fn new_ai_node_defaults() {
     let n = Node::new(Kind::Ai, "a".into());
     let c = n.ai.clone().unwrap();
-    assert_eq!(c.mode, AiMode::YesNo);
+    assert_eq!(c.mode, AiMode::TrueFalse);
     assert_eq!(c.threshold, Some(0.8));
-    assert!(n.out_port("yes").is_some() && n.out_port("no").is_some() && n.out_port("done").is_some());
+    assert!(n.out_port("true").is_some() && n.out_port("false").is_some() && n.out_port("done").is_some());
 }
 
 mod edits {

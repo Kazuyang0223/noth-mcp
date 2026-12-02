@@ -1,6 +1,10 @@
 //! What is installed and switched on, plus the on-disk layout under `NOTH_HOME/model/`:
 //!   runtime/<backend>/llama-server.exe   one llama.cpp build per backend
 //!   models/<id>/model.gguf (+ mmproj.gguf) "decisions" or a catalog id
+//!   sd-runtime/<backend>/sd-server.exe   stable-diffusion.cpp build (image models)
+//!   models/<image id>/diffusion.gguf, llm.gguf, vae.safetensors …
+//!   upscalers/RealESRGAN_x4plus.pth      for 4K
+//!   images-tmp/                           generated images (cleared at start and exit)
 //!   state.json
 use serde::{Deserialize, Serialize};
 use std::fs;
@@ -10,6 +14,8 @@ pub const SERVER_EXE: &str = "llama-server.exe";
 pub const MODEL_FILE: &str = "model.gguf";
 pub const MMPROJ_FILE: &str = "mmproj.gguf";
 pub const DECISIONS: &str = "decisions";
+pub const SD_SERVER_EXE: &str = "sd-server.exe";
+pub const SD_CLI_EXE: &str = "sd-cli.exe";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -43,11 +49,17 @@ pub struct State {
     pub llm_on: bool,
     /// Installed Local LLM ids (catalog ids), in install order.
     pub installed: Vec<String>,
+    /// Installed image model ids.
+    pub images: Vec<String>,
+    /// The image generation switch.
+    pub image_on: bool,
+    /// VRAM the user entered on the Add-model screen (decides whether image weights wait in RAM).
+    pub vram_gb: Option<f64>,
 }
 
 impl Default for State {
     fn default() -> State {
-        State { backend: Backend::Cpu, decisions_on: true, llm_on: true, installed: vec![] }
+        State { backend: Backend::Cpu, decisions_on: true, llm_on: true, installed: vec![], images: vec![], image_on: true, vram_gb: None }
     }
 }
 
@@ -59,6 +71,23 @@ pub fn runtime_dir(root: &Path, b: Backend) -> PathBuf {
 }
 pub fn model_dir(root: &Path, id: &str) -> PathBuf {
     root.join("models").join(id)
+}
+
+pub fn sd_runtime_dir(root: &Path, b: Backend) -> PathBuf {
+    root.join("sd-runtime").join(b.name())
+}
+pub fn sd_runtime_ready(root: &Path, b: Backend) -> bool {
+    let d = sd_runtime_dir(root, b);
+    d.join(SD_SERVER_EXE).is_file() && d.join(SD_CLI_EXE).is_file() && d.join(".ok").is_file()
+}
+pub fn image_ready(root: &Path, id: &str) -> bool {
+    model_dir(root, id).join(".ok").is_file()
+}
+pub fn upscaler_path(root: &Path) -> PathBuf {
+    root.join("upscalers").join("RealESRGAN_x4plus.pth")
+}
+pub fn images_tmp(root: &Path) -> PathBuf {
+    root.join("images-tmp")
 }
 
 pub fn runtime_ready(root: &Path, b: Backend) -> bool {

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useModel } from "../aimodel";
 import { modelName, useLlm } from "../llm";
+import { imageName, useImage } from "../image";
 import type { Backend } from "../llmPick";
 import { useStore, useT } from "../store";
 import { Segmented, Switch } from "../ui/Switch";
@@ -51,6 +52,7 @@ export function Settings() {
       </div>
       <ModelRow />
       <LlmRows />
+      <ImageRows />
       <div className="group">
         <div className="row list-row click" style={{ borderRadius: 0 }} onClick={() => setPanel("mcp")}>
           <div className="grow">{t("settings.mcp")}<small>{t("settings.mcpHint")}</small></div>
@@ -75,6 +77,30 @@ function ModelRow() {
         <div className="grow">Decisions model<small>{t("model.removeHint")}</small></div>
         <button className="btn" onClick={remove}>{t("model.remove")}</button>
       </div>
+    </div>
+  );
+}
+
+/** Installed image models (remove each) and the Gen Image switch. */
+function ImageRows() {
+  const t = useT();
+  const im = useImage();
+  if (!im.installed.length) return null;
+  const remove = async (id: string) => {
+    if ((await useStore.getState().confirm(t("llm.confirmRemove", { name: imageName(im.catalog, id) }))) === "yes") await im.remove(id);
+  };
+  return (
+    <div className="group">
+      <div className="row">
+        <div className="grow">{t("kind.image")}<small>{t("image.onHint")}</small></div>
+        <Switch on={im.on} onChange={(v) => im.setOn(v)} label={t("kind.image")} />
+      </div>
+      {im.installed.map((id) => (
+        <div className="row" key={id}>
+          <div className="grow">{imageName(im.catalog, id)}<small>{t("kind.image")}</small></div>
+          <button className="btn" onClick={() => remove(id)}>{t("model.remove")}</button>
+        </div>
+      ))}
     </div>
   );
 }

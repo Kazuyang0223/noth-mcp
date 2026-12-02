@@ -1,5 +1,5 @@
 //! Edits used by the MCP server: `put` (add/update, all-or-nothing) and `del` (with cascade).
-use crate::model::{AiCfg, LlmCfg, Edge, Frame, Kind, Node, OutMode, PType, Port, Rule, Workflow};
+use crate::model::{AiCfg, ImageCfg, LlmCfg, Edge, Frame, Kind, Node, OutMode, PType, Port, Rule, Workflow};
 use crate::validate::{can_connect, validate};
 use crate::{NothError, Result};
 use serde::Deserialize;
@@ -26,6 +26,7 @@ pub struct NodeIn {
     pub value: Option<Value>,
     pub ai: Option<AiCfg>,
     pub llm: Option<LlmCfg>,
+    pub image: Option<ImageCfg>,
     pub files: Option<Vec<String>>,
     pub pos: Option<[f64; 2]>,
     /// Refs or ids of nodes this one follows (a signal edge is added from each).
@@ -72,7 +73,7 @@ pub struct PutReq {
 /// Rough on-screen size of a node (matches the editor closely enough to fit frames around nodes).
 pub fn node_size(n: &Node) -> [f64; 2] {
     let w = match n.kind {
-        Kind::Task | Kind::Ai | Kind::Llm => 230.0,
+        Kind::Task | Kind::Ai | Kind::Llm | Kind::Image => 230.0,
         Kind::Decision => 290.0,
         _ => 150.0,
     };
@@ -166,6 +167,7 @@ pub fn put(w: &mut Workflow, r: PutReq) -> Result<Map<String, Value>> {
         }
         if let Some(v) = &n.ai { node.ai = Some(v.clone()); }
         if let Some(v) = &n.llm { node.llm = Some(v.clone()); }
+        if let Some(v) = &n.image { node.image = Some(v.clone()); }
         if let Some(v) = &n.files { node.files = v.clone(); }
         if let Some(v) = n.mode { node.mode = Some(v); }
         if let Some(v) = &n.rules { node.rules = v.clone(); }
@@ -242,6 +244,7 @@ pub fn put(w: &mut Workflow, r: PutReq) -> Result<Map<String, Value>> {
         if let Some((p, s)) = fitted { fr.pos = p; fr.size = s; }
     }
 
+    crate::validate::upgrade(&mut work);
     validate(&work)?;
     *w = work;
     Ok(out)

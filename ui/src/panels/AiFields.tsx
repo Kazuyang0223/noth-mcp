@@ -12,7 +12,7 @@ import { Field, Row } from "./Detail";
 export function AiFields({ n }: { n: WNode }) {
   const t = useT();
   const edit = useDoc((s) => s.edit);
-  const cfg: AiCfg = n.ai ?? { mode: "yesno", question: "" };
+  const cfg: AiCfg = n.ai ?? { mode: "truefalse", question: "" };
   const opts = aiOptions(n);
   const choice = cfg.mode === "choice";
   const threshold = cfg.threshold ?? 0.8;
@@ -32,8 +32,8 @@ export function AiFields({ n }: { n: WNode }) {
       <div className="hint ai-en">{t("ai.englishOnly")}</div>
       <Row label={t("ai.mode")}>
         <Segmented<AiMode> value={cfg.mode} onChange={(m) => edit((w) => setAiMode(w, n.id, m))}
-          options={[{ v: "yesno", label: t("ai.yesno") }, { v: "choice", label: t("ai.router") }]} />
-        <div className="hint" style={{ marginTop: 4 }}>{t(choice ? "ai.routerHint" : "ai.yesnoHint")}</div>
+          options={[{ v: "truefalse", label: t("ai.truefalse") }, { v: "choice", label: t("ai.router") }]} />
+        <div className="hint" style={{ marginTop: 4 }}>{t(choice ? "ai.routerHint" : "ai.truefalseHint")}</div>
       </Row>
       <Row label={t("ai.question")}>
         <Field key={`${n.id}:q`} multiline value={cfg.question} placeholder={choice ? "Which team should handle this message?" : "Is this action safe to run without a human approving it first?"}
@@ -42,13 +42,13 @@ export function AiFields({ n }: { n: WNode }) {
 
       {!choice && (
         <>
-          <Row label={t("ai.yesWhen")}>
-            <Field key={`${n.id}:yes`} multiline value={opts.find((o) => o.id === "yes")?.means ?? ""} placeholder="Reversible or low-impact, and clearly within the stated task."
-              onCommit={(v) => setPort("yes", { means: v.trim() || undefined })} />
+          <Row label={t("ai.trueWhen")}>
+            <Field key={`${n.id}:true`} multiline value={opts.find((o) => o.id === "true")?.means ?? ""} placeholder="Reversible or low-impact, and clearly within the stated task."
+              onCommit={(v) => setPort("true", { means: v.trim() || undefined })} />
           </Row>
-          <Row label={t("ai.noWhen")}>
-            <Field key={`${n.id}:no`} multiline value={opts.find((o) => o.id === "no")?.means ?? ""} placeholder="Destructive, irreversible, or broader than the task requires."
-              onCommit={(v) => setPort("no", { means: v.trim() || undefined })} />
+          <Row label={t("ai.falseWhen")}>
+            <Field key={`${n.id}:false`} multiline value={opts.find((o) => o.id === "false")?.means ?? ""} placeholder="Destructive, irreversible, or broader than the task requires."
+              onCommit={(v) => setPort("false", { means: v.trim() || undefined })} />
           </Row>
           <Row label={t("ai.threshold")}>
             <input type="range" className="range" min={0} max={100} step={1} value={Math.round(threshold * 100)}

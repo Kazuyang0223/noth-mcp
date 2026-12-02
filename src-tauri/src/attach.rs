@@ -46,10 +46,15 @@ fn docx_text(path: &Path) -> Result<String, String> {
 }
 
 pub fn read(path: &Path) -> Result<Att, String> {
+    read_limit(path, Some(MAX_BYTES))
+}
+
+/// Like `read`, with the size limit chosen by the caller (None: no limit, for images NOTH made itself).
+pub fn read_limit(path: &Path, max: Option<u64>) -> Result<Att, String> {
     use base64::Engine;
     let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let len = std::fs::metadata(path).map_err(|e| format!("{name}: {e}"))?.len();
-    if len > MAX_BYTES {
+    if max.is_some_and(|m| len > m) {
         return Err(format!("{name} is too large (over 20 MB)"));
     }
     let ext = path.extension().map(|e| e.to_string_lossy().to_lowercase()).unwrap_or_default();

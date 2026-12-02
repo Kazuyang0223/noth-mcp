@@ -29,6 +29,8 @@ pub enum Kind {
     Output,
     /// A Local LLM works on the received value (`do` = instructions) and sends its answer on.
     Llm,
+    /// Gen Image: a local image model makes images from `do` + the received value.
+    Image,
 }
 
 impl Kind {
@@ -52,6 +54,7 @@ impl Kind {
             Kind::Ai => "ai",
             Kind::Output => "output",
             Kind::Llm => "llm",
+            Kind::Image => "image",
         }
     }
     /// and/or: with only signal inputs they join (wait for all / any); otherwise they are logic gates.
@@ -102,8 +105,10 @@ pub struct Port {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AiMode {
-    /// Answer yes or no: P(yes) >= threshold goes to "yes", otherwise "no".
-    YesNo,
+    /// Answer True or False: P(true) >= threshold goes to "true", otherwise "false".
+    /// (0.3 files said "yesno" with yes/no outputs; those are read as this.)
+    #[serde(alias = "yesno")]
+    TrueFalse,
     /// Pick one of the outputs (each output is an option).
     Choice,
 }
@@ -115,7 +120,7 @@ pub struct AiCfg {
     pub mode: AiMode,
     #[serde(default)]
     pub question: String,
-    /// yesno: minimum P(yes) for "yes" (0..1, default 0.8).
+    /// truefalse: minimum P(true) for "true" (0..1, default 0.8).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub threshold: Option<f64>,
 }
@@ -129,6 +134,64 @@ pub struct LlmCfg {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub think: Option<bool>,
 }
+
+/// Gen Image settings. Everything but the model has a default.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ImageCfg {
+    #[serde(default)]
+    pub model: String,
+    /// 1:1 4:3 3:4 3:2 2:3 16:9 9:16 21:9
+    #[serde(default = "d_ratio")]
+    pub ratio: String,
+    /// 720p 1080p 2k 4k
+    #[serde(default = "d_quality")]
+    pub quality: String,
+    /// 1..=4
+    #[serde(default = "d_count")]
+    pub count: u8,
+    /// png jpg webp
+    #[serde(default = "d_format")]
+    pub format: String,
+    /// jpg/webp quality 1..=100
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jpeg_quality: Option<u8>,
+    /// None = random
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<i64>,
+    /// What to avoid (models that use a negative prompt).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub negative: Option<String>,
+    /// Redraw from the first image that arrives with the value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub use_ref: Option<bool>,
+    /// 0..=1, how far from that image.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strength: Option<f64>,
+    /// None = the model's own value.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guidance: Option<f64>,
+}
+
+fn d_ratio() -> String { "1:1".into() }
+fn d_quality() -> String { "1080p".into() }
+fn d_count() -> u8 { 1 }
+fn d_format() -> String { "png".into() }
+
+impl Default for ImageCfg {
+    fn default() -> Self {
+        ImageCfg {
+            model: String::new(), ratio: d_ratio(), quality: d_quality(), count: 1, format: d_format(),
+            jpeg_quality: None, seed: None, negative: None, use_ref: None, strength: None, steps: None, guidance: None,
+        }
+    }
+}
+
+pub const IMAGE_RATIOS: [&str; 8] = ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16", "21:9"];
+pub const IMAGE_QUALITIES: [&str; 4] = ["720p", "1080p", "2k", "4k"];
+pub const IMAGE_FORMATS: [&str; 3] = ["png", "jpg", "webp"];
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -168,6 +231,9 @@ pub struct Node {
     /// llm: which model and reasoning.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub llm: Option<LlmCfg>,
+    /// image: Gen Image settings.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub image: Option<ImageCfg>,
     /// run: attached files (absolute paths); their contents go out with its value.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub files: Vec<String>,
@@ -272,8 +338,9 @@ impl Node {
             rules: vec![],
             cases: vec![],
             value: None,
-            ai: (kind == Kind::Ai).then(|| AiCfg { mode: AiMode::YesNo, question: String::new(), threshold: Some(0.8) }),
+            ai: (kind == Kind::Ai).then(|| AiCfg { mode: AiMode::TrueFalse, question: String::new(), threshold: Some(0.8) }),
             llm: (kind == Kind::Llm).then(|| LlmCfg { model: String::new(), think: None }),
+            image: (kind == Kind::Image).then(ImageCfg::default),
             files: vec![],
             pos: [0.0, 0.0],
         }

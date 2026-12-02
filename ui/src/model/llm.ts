@@ -2,7 +2,8 @@
 import type { Val, WNode } from "./types";
 
 /** An attached file, as read by the app: text (incl. PDF/Word text) or an image (data URL). */
-export interface Att { name: string; kind: "text" | "image"; text?: string; data_url?: string }
+/** `path`: a file NOTH made itself (generated images); its pixels are read only when needed. */
+export interface Att { name: string; kind: "text" | "image"; text?: string; data_url?: string; path?: string }
 
 export type Part = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
 export interface Msg { role: "system" | "user" | "assistant" | "tool"; content: string | Part[]; tool_call_id?: string; tool_calls?: unknown[] }

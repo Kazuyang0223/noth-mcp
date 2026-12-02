@@ -6,7 +6,8 @@ import { addNode, connect, patchNode, useDoc } from "../model/doc";
 import type { Workflow } from "../model/types";
 import { EDGE_MS } from "../sim/engine";
 import { useSim } from "../sim/useSim";
-import { fireRun, useRunChat } from "./run";
+import { llmBus } from "./live";
+import { fireRun, showOutput, useRunChat } from "./run";
 
 function flow(): Workflow {
   let w: Workflow = { noth: 2, name: "t", nodes: [], edges: [] };
@@ -30,11 +31,50 @@ describe("run chat", () => {
     useRunChat.getState().open("n1");
     await useRunChat.getState().send("hello", [{ name: "x.md", kind: "text", text: "x" }]);
     const b = useRunChat.getState().bubbles;
-    expect(b[0]).toMatchObject({ from: "user", text: "hello", files: ["x.md"] });
+    expect(b[0]).toMatchObject({ from: "user", text: "hello", files: [{ name: "x.md", kind: "text" }] });
     const input = spy.mock.calls[0][2]!;
     expect(input.text).toBe("hello");
     expect(input.att!.map((a) => a.name)).toEqual(["notes.txt", "x.md"]);
     spy.mockRestore();
+  });
+
+  it("an LLM node's reasoning streams into the open chat", () => {
+    useRunChat.getState().open("n1");
+    llmBus.emit({ node: "n9", title: "Summarise", phase: "start" });
+    llmBus.emit({ node: "n9", phase: "delta", r: "Reading " });
+    llmBus.emit({ node: "n9", phase: "delta", r: "the text." });
+    expect(useRunChat.getState().bubbles.at(-1)).toMatchObject({ from: "llm", title: "Summarise", reasoning: "Reading the text.", live: true });
+    llmBus.emit({ node: "n9", phase: "end" });
+    expect(useRunChat.getState().bubbles.at(-1)).toMatchObject({ from: "llm", live: false });
+  });
+
+  it("an LLM step with no reasoning leaves no bubble once done", () => {
+    useRunChat.getState().open("n1");
+    llmBus.emit({ node: "n9", title: "Summarise", phase: "start" });
+    expect(useRunChat.getState().bubbles.at(-1)).toMatchObject({ from: "llm", live: true });
+    llmBus.emit({ node: "n9", phase: "end" });
+    expect(useRunChat.getState().bubbles.length).toBe(0);
+  });
+
+  it("image progress shows on the step bubble", () => {
+    useRunChat.getState().open("n1");
+    llmBus.emit({ node: "n9", title: "Poster", phase: "start" });
+    llmBus.emit({ node: "n9", phase: "image", image: 1, count: 2, step: 3, steps: 8 });
+    expect(useRunChat.getState().bubbles.at(-1)).toMatchObject({ from: "llm", title: "Poster", progress: { image: 1, count: 2, step: 3, steps: 8 } });
+  });
+
+  it("an Output node's images become an image bubble", () => {
+    useRunChat.getState().open("n1");
+    const img = { name: "1.png", kind: "image" as const, path: "C:/tmp/1.png" };
+    showOutput({ node: "n2", value: "a cat", seq: 1, att: [img, { name: "x.txt", kind: "text" as const, text: "t" }] });
+    expect(useRunChat.getState().bubbles.at(-1)).toMatchObject({ from: "out", images: [img], text: "a cat" });
+  });
+
+  it("a photo the user attached does not hide the answer that reaches Output", () => {
+    useRunChat.getState().open("n1");
+    const photo = { name: "me.png", kind: "image" as const, data_url: "data:image/png;base64,AA" };
+    showOutput({ node: "n2", value: "It is a dog.", seq: 1, att: [photo] });
+    expect(useRunChat.getState().bubbles.at(-1)).toMatchObject({ from: "out", text: "It is a dog." });
   });
 
   it("values shown by Output nodes become chat bubbles, in order", async () => {

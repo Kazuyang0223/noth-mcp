@@ -1,20 +1,19 @@
 import { memo } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
 import { addPort, patchNode, removeItems, useDoc } from "../model/doc";
-import { KINDS, isLogic } from "../model/kinds";
+import { KINDS, categoryOf, isLogic } from "../model/kinds";
 import type { Port, Val, WNode } from "../model/types";
 import { useSim } from "../sim/useSim";
 import { useModel } from "../aimodel";
 import { modelName, useLlm } from "../llm";
+import { imageName, useImage } from "../image";
 import { fireRun, useRunChat } from "../chat/run";
 import { removeAiOption } from "../model/ai";
 import { boardRows, D_ROW, WiringBoard } from "./DecisionBoard";
 import { useStore, useT } from "../store";
-
-export const GLYPH: Record<string, string> = {
-  task: "▭", decision: "◇", and: "∧", or: "∨", not: "¬", xor: "⊕", nor: "⊽", nand: "⊼", xnor: "⊙",
-  gate: "⧖", emit: "◉", pulse: "⌁", memory: "◫", run: "▶", stop: "■", frame: "⬚", ai: "◈", output: "▣", llm: "✧",
-};
+import { Icon } from "../ui/Icon";
+import { KindIcon } from "../ui/KindIcon";
+import { useImageSrc } from "../panels/ImageGrid";
 
 export type CardData = { n: WNode; touched: boolean };
 export type CardNode = Node<CardData, "noth">;
@@ -62,6 +61,9 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
   const modelInstalled = useModel((s) => s.installed);
   const llmReady = useLlm((s) => s.on && s.installed.length > 0);
   const llmCat = useLlm((s) => s.catalog);
+  const imgReady = useImage((s) => s.on && s.installed.length > 0);
+  const imgCat = useImage((s) => s.catalog);
+  const imgInstalled = useImage((s) => s.installed);
 
   const portMenu = (e: React.MouseEvent, p: Port) => {
     e.preventDefault();
@@ -86,7 +88,7 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
     />
   );
 
-  const cls = ["node", `k-${n.kind}`, `s-${status}`, small ? "small" : "", selected ? "selected" : "", lit ? "lit" : "", data.touched ? "touched" : ""].join(" ");
+  const cls = ["node", `k-${n.kind}`, `cat-${categoryOf(n.kind)}`, `s-${status}`, small ? "small" : "", selected ? "selected" : "", lit ? "lit" : "", data.touched ? "touched" : ""].join(" ");
   const simAct = (e: React.MouseEvent) => {
     e.stopPropagation();
     const wf = useDoc.getState().wf;
@@ -112,7 +114,7 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
     return (
       <div className={cls} style={{ minHeight: boardTop + bodyRows * D_ROW + 30 }}>
         <div className="head">
-          <span className="glyph">{GLYPH[n.kind]}</span>
+          <KindIcon kind={n.kind} />
           <span className="title">{n.title || t(`kind.${n.kind}`)}</span>
           <span className="id">{id}</span>
         </div>
@@ -150,22 +152,24 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
 
   const ai = n.kind === "ai";
   const out = n.kind === "output";
+  const shownImg = sim?.shown?.att?.find((a) => a.kind === "image");
   const llmN = n.kind === "llm";
+  const imgN = n.kind === "image";
   return (
-    <div className={cls} style={{ minHeight: HEAD + rows * ROW + 8 + (ai || llmN ? 26 : 0) + (out ? 40 : 0) }}>
+    <div className={cls} style={{ minHeight: HEAD + rows * ROW + 8 + (ai || llmN || imgN ? 26 : 0) + (out ? 40 : 0) }}>
       <div className="head">
-        <span className="glyph">{GLYPH[n.kind]}</span>
+        <KindIcon kind={n.kind} />
         <span className="title">{n.title || t(`kind.${n.kind}`)}</span>
         <span className="id">{id}</span>
         {n.kind === "run" && (
-          <button className="chatbtn nodrag" onClick={(e) => { e.stopPropagation(); useRunChat.getState().open(id); }} title={t("chat.openInChat")}>💬</button>
+          <button className="chatbtn nodrag" onClick={(e) => { e.stopPropagation(); useRunChat.getState().open(id); }} title={t("chat.openInChat")}><Icon name="chat" size={13} /></button>
         )}
         {(n.kind === "run" || n.kind === "stop") && (
           <button className={`simbtn nodrag ${n.kind}`} onClick={simAct} title={t(n.kind === "run" ? "sim.run" : "sim.stop")}>
             {n.kind === "run" ? "▶" : "■"}
           </button>
         )}
-        {ai && <span className="aimode">{t(n.ai?.mode === "choice" ? "ai.router" : "ai.yesno")}</span>}
+        {ai && <span className="aimode">{t(n.ai?.mode === "choice" ? "ai.router" : "ai.truefalse")}</span>}
       </div>
       {Array.from({ length: rows }, (_, i) => (
         <div className="prow" key={i}>
@@ -173,6 +177,14 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
           <span className="pout">{outs[i] ? outLabel(n, outs[i], t) : ""}</span>
         </div>
       ))}
+      {imgN && (
+        <div className="aiq" title={n.do}>
+          {(!imgReady || (n.image?.model && !imgInstalled.includes(n.image.model))) && <span className="aibadge">{t(imgReady ? "llm.notInstalled" : "image.notReady")}</span>}
+          <span className="llm-model">{n.image?.model ? imageName(imgCat, n.image.model) : t("llm.noModel")}</span>
+          <span className="img-spec">{n.image?.ratio} · {n.image?.quality === "4k" ? "4K" : n.image?.quality === "2k" ? "2K" : n.image?.quality}{(n.image?.count ?? 1) > 1 ? ` · ×${n.image?.count}` : ""}</span>
+          {n.do || <span className="muted">{t("llm.noInstruction")}</span>}
+        </div>
+      )}
       {llmN && (
         <div className="aiq" title={n.do}>
           {!llmReady && <span className="aibadge">{t("llm.notReady")}</span>}
@@ -187,6 +199,9 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
             <span className="outn">×{sim.shown.n}</span>
           </> : <span className="muted">{t("output.empty")}</span>}
         </div>
+      )}
+      {out && shownImg && (
+        <div className="outimg"><OutThumb a={shownImg} n={sim?.shown?.att?.filter((a) => a.kind === "image").length ?? 1} /></div>
       )}
       {ai && (
         <div className="aiq" title={n.ai?.question}>
@@ -205,3 +220,14 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
     </div>
   );
 });
+
+/** An Output node that received images shows the first one small. */
+function OutThumb({ a, n }: { a: import("../model/llm").Att; n: number }) {
+  const src = useImageSrc(a);
+  return (
+    <>
+      {src ? <img className="img-thumb" src={src} alt={a.name} /> : <span className="muted">{a.name}</span>}
+      {n > 1 && <span className="outn">×{n}</span>}
+    </>
+  );
+}

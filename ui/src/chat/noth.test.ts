@@ -36,6 +36,41 @@ describe("NOTH Chat", () => {
     expect(last).toMatchObject({ role: "assistant", text: "It has one Run node.", reasoning: "looked", tools: ["read_flow"] });
   });
 
+  it("reasoning and answer show live while the model writes, then fold into the message", async () => {
+    let seen: unknown = null;
+    const fn: ChatFn = async (_m, _msgs, _think, _tools, _keep, on) => {
+      on?.("Let me ", "");
+      on?.("think.", "");
+      on?.("", "Hel");
+      seen = structuredClone(useNothChat.getState().live);
+      on?.("", "lo");
+      return { content: "Hello", reasoning: "Let me think.", tool_calls: [] };
+    };
+    setNothDeps({ chat: fn, check: async () => [] });
+    await useNothChat.getState().send("hi", []);
+    expect(seen).toMatchObject({ reasoning: "Let me think.", text: "Hel" });
+    expect(useNothChat.getState().live).toBeNull();
+    expect(useNothChat.getState().msgs.at(-1)).toMatchObject({ text: "Hello", reasoning: "Let me think." });
+  });
+
+  it("a tool call written into the text is not shown live", async () => {
+    let seen: unknown = null;
+    const fn: ChatFn = async (_m, _msgs, _think, _tools, _keep, on) => {
+      on?.("", "Sure.\n<tool_call>\n<function=read_flow>");
+      seen = structuredClone(useNothChat.getState().live);
+      return { content: "Sure.", tool_calls: [] };
+    };
+    setNothDeps({ chat: fn, check: async () => [] });
+    await useNothChat.getState().send("hi", []);
+    expect((seen as { text: string }).text).toBe("Sure.");
+  });
+
+  it("attached files are kept on the message for display (images with a preview)", async () => {
+    setNothDeps({ chat: async () => ({ content: "ok", tool_calls: [] }), check: async () => [] });
+    await useNothChat.getState().send("look", [{ name: "a.png", kind: "image", data_url: "data:image/png;base64,AA" }, { name: "b.pdf", kind: "text", text: "x" }]);
+    expect(useNothChat.getState().msgs[0].files).toEqual([{ name: "a.png", kind: "image", thumb: "data:image/png;base64,AA" }, { name: "b.pdf", kind: "text" }]);
+  });
+
   it("edit_flow lands on screen as one undoable edit", async () => {
     const { fn } = fakeChat([
       () => ({ content: "", tool_calls: [{ id: "c1", name: "edit_flow", arguments: JSON.stringify({ nodes: [{ ref: "a", kind: "task", title: "New" }] }) }] }),
@@ -81,6 +116,6 @@ describe("NOTH Chat", () => {
     await useNothChat.getState().send("read this", [{ name: "a.txt", kind: "text", text: "BODY" }]);
     const user = reqs[0].messages.filter((m) => m.role === "user").at(-1)!;
     expect(JSON.stringify(user.content)).toContain("BODY");
-    expect(useNothChat.getState().msgs[0].files).toEqual(["a.txt"]);
+    expect(useNothChat.getState().msgs[0].files).toEqual([{ name: "a.txt", kind: "text" }]);
   });
 });

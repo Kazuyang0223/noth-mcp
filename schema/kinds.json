@@ -27,10 +27,15 @@
     "out": [{ "id": "done", "type": "bool", "name": "done" }, { "id": "o1", "type": "sig" }],
     "addIn": null, "addOut": null
   },
+  "image": {
+    "in": [{ "id": "en", "type": "bool", "name": "enable" }, { "id": "i1", "type": "sig" }],
+    "out": [{ "id": "done", "type": "bool", "name": "done" }, { "id": "o1", "type": "sig" }],
+    "addIn": null, "addOut": null
+  },
   "output": { "in": [{ "id": "i1", "type": "any" }], "out": [], "addIn": null, "addOut": null },
   "ai": {
     "in": [{ "id": "en", "type": "bool", "name": "enable" }, { "id": "i1", "type": "sig" }],
-    "out": [{ "id": "done", "type": "bool", "name": "done" }, { "id": "yes", "type": "sig", "name": "yes" }, { "id": "no", "type": "sig", "name": "no" }],
+    "out": [{ "id": "done", "type": "bool", "name": "done" }, { "id": "true", "type": "sig", "name": "true" }, { "id": "false", "type": "sig", "name": "false" }],
     "addIn": null, "addOut": "sig"
   }
 }

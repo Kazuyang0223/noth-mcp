@@ -37,15 +37,15 @@ export interface NState {
   /** ai: waiting for (or getting) the model's answer about `input` */
   asking?: boolean;
   /** output: latest value shown and how many arrived */
-  shown?: { v: Val | null; n: number };
+  shown?: { v: Val | null; n: number; att?: Att[] };
 }
 /** A value an Output node showed (the run chat reads these). */
-export interface Shown { node: string; value: Val | null; seq: number }
+export interface Shown { node: string; value: Val | null; seq: number; att?: Att[] }
 /** A Decisions AI question waiting to be sent to the model. */
-export interface Ask { node: string; value: Val | null; epoch: number; kind: "ai" | "llm"; att?: Att[] }
+export interface Ask { node: string; value: Val | null; epoch: number; kind: "ai" | "llm" | "image"; att?: Att[] }
 
 /** Nodes that wait for a model's answer. */
-const asker = (k: Kind) => k === "ai" || k === "llm";
+const asker = (k: Kind) => k === "ai" || k === "llm" || k === "image";
 export interface SimState {
   t: number;
   seq: number;
@@ -164,7 +164,7 @@ class Run {
     st.asking = true;
     st.input = v;
     st.att = this.carry;
-    const a: Ask = { node: n.id, value: v, epoch: this.s.epoch, kind: n.kind === "llm" ? "llm" : "ai" };
+    const a: Ask = { node: n.id, value: v, epoch: this.s.epoch, kind: n.kind === "llm" || n.kind === "image" ? n.kind : "ai" };
     if (this.carry?.length) a.att = this.carry;
     this.s.asks.push(a);
   }
@@ -226,6 +226,7 @@ class Run {
       case "decision":
       case "ai":
       case "llm":
+      case "image":
         if (port === "en") {
           st.enabled = f.value === true;
           if (!st.enabled) { st.status = "off"; st.until = undefined; st.queued = undefined; st.asking = false; }
@@ -287,9 +288,9 @@ class Run {
         }
         return true;
       case "output":
-        st.shown = { v: f.value, n: (st.shown?.n ?? 0) + 1 };
+        st.shown = { v: f.value, n: (st.shown?.n ?? 0) + 1, ...(f.att?.length ? { att: f.att } : {}) };
         st.status = "done";
-        this.s.outputs.push({ node: n.id, value: f.value, seq: ++this.s.seq });
+        this.s.outputs.push({ node: n.id, value: f.value, seq: ++this.s.seq, ...(f.att?.length ? { att: f.att } : {}) });
         return true;
       case "stop":
         this.s = { ...init(this.wf), seq: this.s.seq, t: this.s.t, stopped: true };
@@ -429,18 +430,19 @@ export function answer(s: SimState, wf: Workflow, node: string, out: string | nu
 }
 
 /**
- * An LLM node's answer: send `text` on o1 (null = the model was off or failed: pass the received value on),
- * then ON on done. Attachments keep travelling. Stale answers are ignored.
+ * An LLM or Gen Image node's answer: send `text` on o1 (null = the model was off or failed: pass the received value on),
+ * then ON on done. `att` (generated images) replaces what travels on; otherwise attachments keep travelling.
+ * Stale answers are ignored.
  */
-export function answerText(s: SimState, wf: Workflow, node: string, text: string | null, epoch: number, rng: Rng): SimState {
+export function answerText(s: SimState, wf: Workflow, node: string, text: string | null, epoch: number, rng: Rng, att?: Att[]): SimState {
   if (s.epoch !== epoch || !s.nodes[node]?.asking) return s;
   const r = new Run(s, wf, rng);
   const n = r.node(node);
   const st = r.ns(node);
-  if (!n || n.kind !== "llm" || !st.asking) return s;
+  if (!n || (n.kind !== "llm" && n.kind !== "image") || !st.asking) return s;
   st.asking = false;
   st.status = "done";
-  r.carry = st.att;
+  r.carry = att ?? st.att;
   const out = (n.out ?? []).find((p) => p.type !== "bool");
   if (out) r.emit(n.id, out.id, text ?? st.input ?? null, false);
   if (n.out?.some((p) => p.id === "done")) r.emit(n.id, "done", true, true);

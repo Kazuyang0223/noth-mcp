@@ -1,22 +1,25 @@
 // NOTH Chat (bottom panel): talk with a Local LLM that can read and edit the open flow.
 // Its edits land on the screen as unsaved, undoable changes (like MCP edits). Not saved in the file.
 import { create } from "zustand";
-import { api, type LlmReply } from "../api";
+import { api, type LlmReply, type OnDelta } from "../api";
+import { fileViews, visibleText, type FileView } from "./live";
 import type { Att, Msg, Part } from "../model/llm";
 import { useDoc } from "../model/doc";
 import type { Workflow } from "../model/types";
 import { useStore } from "../store";
 
-export interface NMsg { id: number; role: "user" | "assistant"; text: string; reasoning?: string; files?: string[]; tools?: string[]; err?: boolean }
+export interface NMsg { id: number; role: "user" | "assistant"; text: string; reasoning?: string; files?: FileView[]; tools?: string[]; err?: boolean }
+/** The answer being written right now. */
+export interface Live { reasoning: string; text: string; tools: string[] }
 
-export type ChatFn = (model: string, messages: Msg[], think: boolean | undefined, tools: unknown[] | undefined, keep: boolean) => Promise<LlmReply>;
+export type ChatFn = (model: string, messages: Msg[], think: boolean | undefined, tools: unknown[] | undefined, keep: boolean, on?: OnDelta) => Promise<LlmReply>;
 interface Deps {
   chat: ChatFn;
   apply: (wf: Workflow, op: string, args: unknown) => Promise<{ wf: Workflow; result: unknown }>;
   check: (wf: Workflow) => Promise<unknown[]>;
 }
 let deps: Deps = {
-  chat: (m, msgs, think, tools, keep) => api.llmChat(m, msgs, think, tools, keep),
+  chat: (m, msgs, think, tools, keep, on) => api.llmChat(m, msgs, think, tools, keep, on),
   apply: (wf, op, args) => api.apply(wf, op, args),
   check: (wf) => api.check(wf),
 };
@@ -76,6 +79,7 @@ let seq = 0;
 
 interface NothChat {
   msgs: NMsg[];
+  live: Live | null;
   model: string;
   think: boolean;
   readFlow: boolean;
@@ -104,6 +108,7 @@ let history: Msg[] = [];
 
 export const useNothChat = create<NothChat>((set, get) => ({
   msgs: [],
+  live: null,
   model: "",
   think: false,
   readFlow: true,
@@ -115,22 +120,32 @@ export const useNothChat = create<NothChat>((set, get) => ({
   send: async (text, att) => {
     const { model, think, readFlow, editFlow } = get();
     if (!model || get().busy) return;
-    set({ busy: true, msgs: [...get().msgs, { id: ++seq, role: "user", text, files: att.length ? att.map((a) => a.name) : undefined }] });
+    set({ busy: true, live: { reasoning: "", text: "", tools: [] }, msgs: [...get().msgs, { id: ++seq, role: "user", text, files: fileViews(att) }] });
     const vision = (await import("../llm")).useLlm.getState().catalog.find((c) => c.id === model)?.vision ?? false;
     const tools = [...(readFlow ? [READ] : []), ...(editFlow ? [EDIT, DEL] : [])];
     const msgs: Msg[] = [{ role: "system", content: SYSTEM }, ...history, { role: "user", content: userContent(text, att, vision) }];
     const used: string[] = [];
+    let thoughts = "";
+    let raw = "";
+    const on: OnDelta = (r, c) => {
+      thoughts += r;
+      raw += c;
+      set({ live: { reasoning: thoughts, text: visibleText(raw), tools: [...new Set(used)] } });
+    };
     try {
       let calls = 0;
       let reply: LlmReply;
       for (;;) {
         const offer = calls < MAX_TOOL_CALLS ? tools : [];
-        reply = await deps.chat(model, msgs, think, offer, false);
+        raw = "";
+        if (thoughts && !thoughts.endsWith("\n\n")) thoughts += "\n\n";
+        reply = await deps.chat(model, msgs, think, offer, false, on);
         if (!reply.tool_calls.length || !offer.length) break;
         msgs.push({ role: "assistant", content: reply.content, tool_calls: reply.tool_calls.map((c) => ({ id: c.id, type: "function", function: { name: c.name, arguments: c.arguments } })) });
         for (const c of reply.tool_calls) {
           calls++;
           used.push(c.name);
+          set({ live: { reasoning: thoughts, text: "", tools: [...new Set(used)] } });
           const out = await runTool(c.name, c.arguments).catch((e) => ({ error: String(e) }));
           msgs.push({ role: "tool", tool_call_id: c.id, content: JSON.stringify(out) });
         }
@@ -140,11 +155,11 @@ export const useNothChat = create<NothChat>((set, get) => ({
         { role: "assistant", content: reply.content },
       ];
       history = [...history, ...turn].slice(-20);
-      set({ msgs: [...get().msgs, { id: ++seq, role: "assistant", text: reply.content, reasoning: reply.reasoning, tools: used.length ? [...new Set(used)] : undefined }] });
+      set({ msgs: [...get().msgs, { id: ++seq, role: "assistant", text: reply.content, reasoning: thoughts.trim() || reply.reasoning, tools: used.length ? [...new Set(used)] : undefined }] });
     } catch (e) {
       set({ msgs: [...get().msgs, { id: ++seq, role: "assistant", text: String(e), err: true }] });
     } finally {
-      set({ busy: false });
+      set({ busy: false, live: null });
     }
   },
 }));

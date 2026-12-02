@@ -19,8 +19,9 @@ Full guide: [manual.md](manual.md) (English / 日本語).
 | Flow | **Run** ▶ | Click to send a signal (a value, or ON) from its output. This is where a simulation starts. |
 | | **Task** ▭ | A piece of AI work (`do`). It starts when a signal arrives, and sends to its outputs when done: **ALL** sends to every output, **Match** sends only to outputs whose `when` matches the input. The `enable` input turns it ON or OFF. The `done` output sends ON when it finishes. |
 | | **Decision** ◇ | A router. Inside the node, input values sit on the left and outputs on the right; drag a wire from a value to an output to route it (click a wire to remove it). Each output can have a value it sends. Values that match nothing go to `else` (top). |
-| | **Decisions AI** ◈ | Appears after you install the **Decisions model** (title bar, next to ■ Stop). It asks a small local model a question about the value it receives. **Yes/No** sends the value to `yes` when P(yes) ≥ the threshold, otherwise to `no`. **Router** sends it to the most likely option (2–10 options, each with a "choose when" text). English only. It runs only on the screen (its test box and ▶ Run), one question at a time; an AI that follows the saved file decides by itself from the question. |
-| | **LLM** ✧ | Appears after you add a **Local LLM** (title bar). During ▶ Run a local model follows its instructions (`do`) with the value it receives, plus attached files, and sends its answer on. Pick the model and reasoning ON/OFF in the node. |
+| | **Decisions AI** ◈ | Appears after you install the **Decisions model** (title bar, next to ■ Stop). It asks a small local model a question about the value it receives. **True/False** sends the value to `true` when P(true) ≥ the threshold, otherwise to `false` (older files with `yes`/`no` open as `true`/`false`). **Router** sends it to the most likely option (2–10 options, each with a "choose when" text). English only. It runs only on the screen (its test box and ▶ Run), one question at a time; an AI that follows the saved file decides by itself from the question. |
+| | **LLM** | Appears after you add a **Local LLM** (title bar). During ▶ Run a local model follows its instructions (`do`) with the value it receives, plus attached files, and sends its answer on. Pick the model and reasoning ON/OFF in the node. |
+| | **Gen Image** (画像生成) | Appears after you add an **image model** (Add model → Gen Image). During ▶ Run a local image model (FLUX.2 klein 4B, Z-Image Turbo or Qwen-Image 2.1, via stable-diffusion.cpp) draws from its instructions plus the value it receives. Settings: aspect ratio, quality (720p / 1080p / 2K / 4K), 1–4 images, PNG / JPG / WebP, seed, what to avoid, redraw from an attached image. The images travel on; an **Output** node shows them in the run chat, where each can be opened large and downloaded. |
 | | **Output** ▣ | Shows the value it receives on the node and in the run chat. |
 | | **Stop** ■ | Ends and resets the simulation. |
 | Logic | **AND / OR** | With only signal inputs, AND waits until every input has arrived and OR passes each one on. With any ON/OFF input they are logic gates. |
@@ -120,7 +121,8 @@ MCPサーバーは、インストールした各ユーザーのPC上だけで動
 3. UIは英語・日本語・中国語に対応しています（設定 → 言語）。
 4. 「■停止」の横の **Decisions model → インストール**（約2.5GB）で、パソコン内で動く判断モデルが入り、ノード一覧に **Decisions AI**（判断／ルーター）が増えます。インストール後は ON/OFF スイッチになります。
 5. **Local LLM → モデルを追加** で、メモリ（RAM）と VRAM（なしも可）を入力し、合うモデルを選んでインストールします（GPU は Vulkan / CUDA）。複数入れられ、削除は ⚙設定です。ノード一覧に **LLM** が増えます。
-6. 実行ノードの 💬 で右に**実行チャット**が開きます。送った文章とファイルでフローが動き、**出力**ノードの結果がチャットに出ます。
-7. 画面下の **NOTH Chat** で、パソコン内の LLM にフローの確認や編集を頼めます（フロー読み／書きは ON/OFF 可、変更は Ctrl+Z で戻せます）。
+6. 実行ノードのチャットボタンで右に**実行チャット**が開きます。送った文章とファイルでフローが動き、LLM ノードの推論がその場で流れ、**出力**ノードの結果がチャットに出ます。添付したファイルもチャットに表示されます。
+7. **モデルを追加 → 画像生成** で画像モデルを入れると、ノード一覧の Local AI に **画像生成** が増えます。縦横比・画質（720p / 1080p / 2K / 4K）・枚数・形式などを選べ、できた画像は実行チャットで大きく見たりダウンロードしたりできます。
+8. 画面下の **NOTH Chat** で、パソコン内の LLM にフローの確認や編集を頼めます（フロー読み／書きは ON/OFF 可、変更は Ctrl+Z で戻せます）。
 
 詳しくは [manual.md](manual.md) を参照してください。

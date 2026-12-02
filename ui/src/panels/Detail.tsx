@@ -8,6 +8,7 @@ import { AiFields } from "./AiFields";
 import { pickFilePaths } from "./RunChat";
 import { useRunChat } from "../chat/run";
 import { LlmFields } from "./LlmFields";
+import { ImageFields } from "./ImageFields";
 
 /**
  * Edit-in-place field. Saves on blur (and Enter for single-line). While focused, outside updates
@@ -173,6 +174,7 @@ function NodeFields({ n }: { n: WNode }) {
 
       {n.kind === "ai" && <AiFields n={n} />}
       {n.kind === "llm" && <LlmFields n={n} />}
+      {n.kind === "image" && <ImageFields n={n} />}
 
       {n.kind === "emit" && (
         <Row label={t("detail.emitValue")}>
@@ -204,7 +206,7 @@ function NodeFields({ n }: { n: WNode }) {
           <div className="ports">
             {(n.files ?? []).map((p) => (
               <div className="port-row" key={p}>
-                <span className="file-path" title={p}>📎 {p.split(/[\/]/).pop()}</span>
+                <span className="file-path" title={p}>{p.split(/[\/]/).pop()}</span>
                 <button className="icon-btn" title={t("port.remove")} onClick={() => patch({ files: (n.files ?? []).filter((x) => x !== p) })}>✕</button>
               </div>
             ))}
@@ -213,7 +215,7 @@ function NodeFields({ n }: { n: WNode }) {
                 const add = await pickFilePaths();
                 if (add.length) patch({ files: [...new Set([...(n.files ?? []), ...add])] });
               }}>＋ {t("run.addFile")}</button>
-              <button className="btn" onClick={() => useRunChat.getState().open(n.id)}>💬 {t("chat.openInChat")}</button>
+              <button className="btn" onClick={() => useRunChat.getState().open(n.id)}>{t("chat.openInChat")}</button>
             </div>
             <div className="hint">{t("run.filesHint")}</div>
           </div>

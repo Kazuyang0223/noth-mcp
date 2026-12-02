@@ -44,6 +44,43 @@ pub fn runtime(b: Backend) -> Vec<&'static Pin> {
     }
 }
 
+#[cfg(test)]
+const SD_REL: &str = "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1171-f93d45b/";
+
+/// stable-diffusion.cpp master-1171-f93d45b (sd-server + sd-cli), Windows x64 builds.
+pub const SD_CPU: Pin = Pin {
+    url: "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1171-f93d45b/sd-master-f93d45b-bin-win-cpu-x64.zip",
+    sha256: "edd4cd388e2d18eddfdd8f04b911342b998f2f388fccf83cab26b9e8827ec28c",
+    size: 19_101_774,
+};
+pub const SD_VULKAN: Pin = Pin {
+    url: "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1171-f93d45b/sd-master-f93d45b-bin-win-vulkan-x64.zip",
+    sha256: "9373dc79588d8c251dd7d775ec2b75008515f354b4de836b33b64bf3848f3a96",
+    size: 31_139_756,
+};
+/// CUDA 12 build. Its CUDA runtime DLLs are the same ones the LLM runtime uses (CUDART), so those are reused.
+pub const SD_CUDA: Pin = Pin {
+    url: "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1171-f93d45b/sd-master-f93d45b-bin-win-cuda12-x64.zip",
+    sha256: "ff5876bcec5b19f5c61033a18ff2395a681cb785f01ee6ee1246453f3d7a6692",
+    size: 428_255_380,
+};
+
+/// The image runtime. CUDA also needs CUDART, unless the LLM's CUDA runtime is already installed (then its DLLs are copied).
+pub fn sd_runtime(b: Backend) -> Vec<&'static Pin> {
+    match b {
+        Backend::Cpu => vec![&SD_CPU],
+        Backend::Vulkan => vec![&SD_VULKAN],
+        Backend::Cuda => vec![&SD_CUDA, &CUDART],
+    }
+}
+
+/// Real-ESRGAN x4 (BSD-3), for 4K.
+pub const UPSCALER: Pin = Pin {
+    url: "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.1.0/RealESRGAN_x4plus.pth",
+    sha256: "4fa0d38905f75ac06eb49a7951b426670021be3018265fd191d2125df9d682f1",
+    size: 67_040_989,
+};
+
 /// The Decisions model: Qwen3-4B-Instruct-2507, Q4_K_M (Apache-2.0). About 4.5 GB of RAM while loaded.
 pub const DECISIONS: Pin = Pin {
     url: "https://huggingface.co/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
@@ -62,5 +99,17 @@ mod tests {
                 assert_eq!(p.sha256.len(), 64);
             }
         }
+    }
+
+    #[test]
+    fn sd_runtime_urls_are_one_release() {
+        for b in [Backend::Cpu, Backend::Vulkan, Backend::Cuda] {
+            let pins = sd_runtime(b);
+            assert!(pins[0].url.starts_with(SD_REL), "{}", pins[0].url);
+            assert!(pins.iter().all(|p| p.sha256.len() == 64));
+        }
+        // CUDA needs the CUDA runtime DLLs (the same file the LLM runtime uses).
+        assert_eq!(sd_runtime(Backend::Cuda)[1].url, CUDART.url);
+        assert!(UPSCALER.url.ends_with("RealESRGAN_x4plus.pth"));
     }
 }

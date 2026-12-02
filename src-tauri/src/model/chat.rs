@@ -3,8 +3,8 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 /// Request body. `think`: reasoning ON/OFF (only sent when the model supports switching).
-pub fn body(messages: &[Value], think: Option<bool>, tools: &[Value]) -> Value {
-    let mut b = json!({ "messages": messages, "stream": false, "temperature": 0.6, "cache_prompt": true });
+pub fn body(messages: &[Value], think: Option<bool>, tools: &[Value], stream: bool) -> Value {
+    let mut b = json!({ "messages": messages, "stream": stream, "temperature": 0.6, "cache_prompt": true });
     if let Some(t) = think {
         b["chat_template_kwargs"] = json!({ "enable_thinking": t });
         b["reasoning_format"] = json!("deepseek"); // reasoning comes back separately, in reasoning_content
@@ -55,6 +55,74 @@ pub fn parse_reply(v: &Value) -> Result<Reply, String> {
         }
     }
     Ok(Reply { content: content.trim().to_string(), reasoning, tool_calls })
+}
+
+/// A streamed reply (`stream: true`), read one server-sent-event line at a time.
+#[derive(Default)]
+pub struct Stream {
+    content: String,
+    reasoning: String,
+    /// (id, name, arguments) by tool-call index
+    calls: Vec<(String, String, String)>,
+    error: Option<Value>,
+}
+
+impl Stream {
+    /// One SSE line. Returns the new (reasoning, answer) text it carried.
+    pub fn line(&mut self, line: &str) -> (String, String) {
+        let Some(data) = line.trim().strip_prefix("data:").map(str::trim) else { return Default::default() };
+        if data == "[DONE]" {
+            return Default::default();
+        }
+        let Ok(v) = serde_json::from_str::<Value>(data) else { return Default::default() };
+        if !v["error"].is_null() {
+            self.error = Some(v["error"].clone());
+            return Default::default();
+        }
+        let d = &v["choices"][0]["delta"];
+        let r = d["reasoning_content"].as_str().unwrap_or("").to_string();
+        let c = d["content"].as_str().unwrap_or("").to_string();
+        self.reasoning.push_str(&r);
+        self.content.push_str(&c);
+        for tc in d["tool_calls"].as_array().into_iter().flatten() {
+            let i = tc["index"].as_u64().unwrap_or(self.calls.len().saturating_sub(1) as u64) as usize;
+            while self.calls.len() <= i {
+                self.calls.push(Default::default());
+            }
+            let slot = &mut self.calls[i];
+            if let Some(id) = tc["id"].as_str() {
+                slot.0 = id.to_string();
+            }
+            if let Some(n) = tc["function"]["name"].as_str() {
+                slot.1.push_str(n);
+            }
+            if let Some(a) = tc["function"]["arguments"].as_str() {
+                slot.2.push_str(a);
+            }
+        }
+        (r, c)
+    }
+
+    /// The whole reply, shaped like a non-streamed answer (for `parse_reply`).
+    pub fn finish(self) -> Value {
+        if let Some(e) = self.error {
+            return json!({ "error": e });
+        }
+        let calls: Vec<Value> = self
+            .calls
+            .into_iter()
+            .enumerate()
+            .map(|(i, (id, name, args))| {
+                let id = if id.is_empty() { format!("call_{}", i + 1) } else { id };
+                json!({ "id": id, "type": "function", "function": { "name": name, "arguments": args } })
+            })
+            .collect();
+        let mut m = json!({ "role": "assistant", "content": self.content, "reasoning_content": self.reasoning });
+        if !calls.is_empty() {
+            m["tool_calls"] = Value::Array(calls);
+        }
+        json!({ "choices": [{ "message": m }] })
+    }
 }
 
 /// `<tool_call>…</tool_call>` blocks in the text, in either form:
@@ -113,10 +181,11 @@ mod tests {
     #[test]
     fn chat_body() {
         let tools = vec![json!({"type":"function","function":{"name":"read_flow"}}), json!({"type":"function","function":{"name":"edit_flow"}})];
-        let b = body(&[json!({"role":"user","content":"hi"})], Some(false), &tools);
+        let b = body(&[json!({"role":"user","content":"hi"})], Some(false), &tools, true);
+        assert_eq!(b["stream"], json!(true));
         assert_eq!(b["chat_template_kwargs"]["enable_thinking"], json!(false));
         assert_eq!(b["tools"].as_array().unwrap().len(), 2);
-        let plain = body(&[], None, &[]);
+        let plain = body(&[], None, &[], false);
         assert!(plain.get("tools").is_none() && plain.get("chat_template_kwargs").is_none());
     }
 
@@ -160,5 +229,34 @@ mod tests {
     #[test]
     fn parse_error() {
         assert!(parse_reply(&json!({"error":{"message":"context too long"}})).unwrap_err().contains("context"));
+    }
+    #[test]
+    fn stream_collects_pieces_and_tool_calls() {
+        let mut s = Stream::default();
+        let mut seen = vec![];
+        for l in [
+            r#"data: {"choices":[{"delta":{"reasoning_content":"Let "}}]}"#,
+            r#"data: {"choices":[{"delta":{"reasoning_content":"me look."}}]}"#,
+            "",
+            r#"data: {"choices":[{"delta":{"content":"Hi"}}]}"#,
+            r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"c1","function":{"name":"read_flow","arguments":"{\"a\""}}]}}]}"#,
+            r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":":1}"}}]}}]}"#,
+            "data: [DONE]",
+        ] {
+            seen.push(s.line(l));
+        }
+        assert_eq!(seen[0], ("Let ".to_string(), String::new()));
+        assert_eq!(seen[3], (String::new(), "Hi".to_string()));
+        let r = parse_reply(&s.finish()).unwrap();
+        assert_eq!(r.reasoning.as_deref(), Some("Let me look."));
+        assert_eq!(r.content, "Hi");
+        assert_eq!(r.tool_calls, vec![json!({"id":"c1","name":"read_flow","arguments":"{\"a\":1}"})]);
+    }
+
+    #[test]
+    fn stream_error_line() {
+        let mut s = Stream::default();
+        s.line(r#"data: {"error":{"message":"context too long"}}"#);
+        assert!(parse_reply(&s.finish()).unwrap_err().contains("context"));
     }
 }

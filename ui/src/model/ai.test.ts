@@ -6,16 +6,16 @@ import type { Workflow } from "./types";
 const base = (): Workflow => addNode({ noth: 2, name: "t", nodes: [], edges: [] }, "ai", [0, 0]);
 
 describe("ai helpers", () => {
-  it("new ai node is yes/no with threshold 0.8", () => {
+  it("new ai node is True/False with threshold 0.8", () => {
     const n = base().nodes[0];
-    expect(n.ai).toEqual({ mode: "yesno", question: "", threshold: 0.8 });
-    expect(n.out!.map((p) => p.id)).toEqual(["done", "yes", "no"]);
+    expect(n.ai).toEqual({ mode: "truefalse", question: "", threshold: 0.8 });
+    expect(n.out!.map((p) => p.id)).toEqual(["done", "true", "false"]);
   });
 
-  it("pickOut yes/no uses the threshold", () => {
+  it("pickOut True/False uses the threshold", () => {
     const n = base().nodes[0];
-    expect(pickOut(n, [0.79, 0.21])).toBe("no");
-    expect(pickOut(n, [0.8, 0.2])).toBe("yes");
+    expect(pickOut(n, [0.79, 0.21])).toBe("false");
+    expect(pickOut(n, [0.8, 0.2])).toBe("true");
   });
 
   it("pickOut choice takes the most likely option", () => {
@@ -25,8 +25,8 @@ describe("ai helpers", () => {
   });
 
   it("aiOptions lists the answers in order with their meaning", () => {
-    const n = { ...base().nodes[0], out: [{ id: "done", type: "bool" as const }, { id: "yes", type: "sig" as const, name: "yes", means: "safe" }, { id: "no", type: "sig" as const, name: "no" }] };
-    expect(aiOptions(n)).toEqual([{ id: "yes", name: "yes", means: "safe" }, { id: "no", name: "no", means: "" }]);
+    const n = { ...base().nodes[0], out: [{ id: "done", type: "bool" as const }, { id: "true", type: "sig" as const, name: "true", means: "safe" }, { id: "false", type: "sig" as const, name: "false" }] };
+    expect(aiOptions(n)).toEqual([{ id: "true", name: "true", means: "safe" }, { id: "false", name: "false", means: "" }]);
   });
 });
 
@@ -36,7 +36,7 @@ import { connect } from "./doc";
 describe("ai edits", () => {
   const withEdges = (): Workflow => {
     let w = addNode(addNode(base(), "task", [0, 0]), "task", [0, 0]); // n1 ai, n2 task, n3 task
-    w = connect(w, ["n1", "yes"], ["n2", "i1"]);
+    w = connect(w, ["n1", "true"], ["n2", "i1"]);
     w = connect(w, ["n1", "done"], ["n3", "en"]);
     return w;
   };
@@ -51,18 +51,18 @@ describe("ai edits", () => {
     expect(n.ai!.question).toBe("");
   });
 
-  it("switching back to yes/no restores yes and no", () => {
+  it("switching back to True/False restores true and false", () => {
     let w = setAiMode(withEdges(), "n1", "choice");
     w = connect(w, ["n1", "o2"], ["n2", "i1"]);
-    w = setAiMode(w, "n1", "yesno");
-    expect(aiOptions(w.nodes[0]).map((o) => o.id)).toEqual(["yes", "no"]);
+    w = setAiMode(w, "n1", "truefalse");
+    expect(aiOptions(w.nodes[0]).map((o) => o.id)).toEqual(["true", "false"]);
     expect(w.nodes[0].ai!.threshold).toBe(0.8);
     expect(w.edges.map((e) => e.from[1])).toEqual(["done"]);
   });
 
   it("same mode is a no-op", () => {
     const w = withEdges();
-    expect(setAiMode(w, "n1", "yesno")).toBe(w);
+    expect(setAiMode(w, "n1", "truefalse")).toBe(w);
   });
 
   it("addAiOption stops at 10", () => {
