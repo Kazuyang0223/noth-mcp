@@ -41,17 +41,19 @@ pub struct Model {
     spawner: Spawner,
     pub installing: Mutex<Option<Installing>>,
     pub cancel: AtomicBool,
+    /// Set by ■ Stop: the image job being made is cancelled.
+    pub image_cancel: AtomicBool,
 }
 
 impl Model {
     pub fn new(home: PathBuf) -> Arc<Model> {
-        Model::with_spawner(home, Box::new(spawn_llama))
+        Model::with_spawner(home, Box::new(spawn_any))
     }
 
     pub fn with_spawner(home: PathBuf, spawner: Spawner) -> Arc<Model> {
         let root = state::root(&home);
         let _ = state::migrate_v03(&root);
-        Arc::new(Model { home, queue: Queue::default(), cur: Mutex::new(None), spawner, installing: Mutex::new(None), cancel: Default::default() })
+        Arc::new(Model { home, queue: Queue::default(), cur: Mutex::new(None), spawner, installing: Mutex::new(None), cancel: Default::default(), image_cancel: Default::default() })
     }
 
     pub fn root(&self) -> PathBuf {
@@ -155,28 +157,22 @@ fn ctx(id: &str) -> u32 {
     }
 }
 
-fn spawn_llama(root: &Path, backend: Backend, id: &str) -> Result<Running, String> {
-    let rt = state::runtime_dir(root, backend);
-    let md = state::model_dir(root, id);
-    if !state::runtime_ready(root, backend) {
-        return Err(format!("the {} runtime is not installed", backend.name()));
+/// Image models run on sd-server, everything else on llama-server.
+fn spawn_any(root: &Path, backend: Backend, id: &str) -> Result<Running, String> {
+    if super::image::image_entry(id).is_some() {
+        super::imagegen::spawn_sd(root, backend, id)
+    } else {
+        spawn_llama(root, backend, id)
     }
-    if !state::model_ready(root, id) {
-        return Err(format!("model {id} is not installed"));
-    }
-    let port = std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map_err(|e| e.to_string())?.port();
-    let mut cmd = Command::new(rt.join(SERVER_EXE));
-    cmd.current_dir(&rt)
-        .arg("-m")
-        .arg(md.join(MODEL_FILE))
-        .args(["--host", "127.0.0.1", "--port", &port.to_string(), "-c", &ctx(id).to_string(), "--no-webui", "-np", "1", "--jinja"])
-        .args(["-ngl", if backend.gpu() { "99" } else { "0" }])
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    if md.join(MMPROJ_FILE).is_file() {
-        cmd.arg("--mmproj").arg(md.join(MMPROJ_FILE));
-    }
+}
+
+pub(crate) fn free_port() -> Result<u16, String> {
+    std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map_err(|e| e.to_string()).map(|a| a.port())
+}
+
+/// Start a server process (no window) and wait until `GET ready` answers 200.
+pub(crate) fn launch(mut cmd: Command, port: u16, ready: &str) -> Result<Running, String> {
+    cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -199,7 +195,7 @@ fn spawn_llama(root: &Path, backend: Backend, id: &str) -> Result<Running, Strin
         if !(running.alive)() {
             return Err("the model stopped while loading (not enough memory?)".into());
         }
-        let ok = ureq::get(&format!("http://127.0.0.1:{port}/health"))
+        let ok = ureq::get(&format!("http://127.0.0.1:{port}{ready}"))
             .timeout(Duration::from_secs(2))
             .call()
             .is_ok_and(|r| r.status() == 200);
@@ -211,6 +207,28 @@ fn spawn_llama(root: &Path, backend: Backend, id: &str) -> Result<Running, Strin
         }
         std::thread::sleep(Duration::from_millis(300));
     }
+}
+
+fn spawn_llama(root: &Path, backend: Backend, id: &str) -> Result<Running, String> {
+    let rt = state::runtime_dir(root, backend);
+    let md = state::model_dir(root, id);
+    if !state::runtime_ready(root, backend) {
+        return Err(format!("the {} runtime is not installed", backend.name()));
+    }
+    if !state::model_ready(root, id) {
+        return Err(format!("model {id} is not installed"));
+    }
+    let port = free_port()?;
+    let mut cmd = Command::new(rt.join(SERVER_EXE));
+    cmd.current_dir(&rt)
+        .arg("-m")
+        .arg(md.join(MODEL_FILE))
+        .args(["--host", "127.0.0.1", "--port", &port.to_string(), "-c", &ctx(id).to_string(), "--no-webui", "-np", "1", "--jinja"])
+        .args(["-ngl", if backend.gpu() { "99" } else { "0" }]);
+    if md.join(MMPROJ_FILE).is_file() {
+        cmd.arg("--mmproj").arg(md.join(MMPROJ_FILE));
+    }
+    launch(cmd, port, "/health")
 }
 
 /// (token, logprob) of the first generated token, from a llama-server /completion reply.

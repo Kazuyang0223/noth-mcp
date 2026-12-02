@@ -6,6 +6,9 @@ pub mod decide;
 pub mod image;
 #[cfg(test)]
 mod image_tests;
+pub mod imagegen;
+#[cfg(test)]
+mod imagegen_tests;
 pub mod install;
 pub mod pins;
 pub mod queue;
@@ -105,7 +108,7 @@ pub fn model_status(m: State<'_, Arc<Model>>) -> Status {
 
 #[tauri::command]
 pub fn model_install(app: AppHandle, m: State<'_, Arc<Model>>) -> R<()> {
-    let job = Job { runtime: runtime_job(&m), model: Some((state::DECISIONS.into(), &pins::DECISIONS, None)) };
+    let job = Job { runtime: runtime_job(&m), model: Some((state::DECISIONS.into(), &pins::DECISIONS, None)), ..Job::none() };
     start_job(app, m.inner(), "decisions".into(), job, |m| {
         let mut s = state::load(&m.root());
         s.decisions_on = true;
@@ -124,6 +127,10 @@ fn tidy_runtimes(m: &Model) -> R<()> {
     let s = state::load(&root);
     if s.installed.is_empty() && !state::model_ready(&root, state::DECISIONS) {
         install::remove_dir(&root.join("runtime"))?;
+    }
+    if s.images.is_empty() {
+        install::remove_dir(&root.join("sd-runtime"))?;
+        install::remove_dir(&root.join("upscalers"))?;
     }
     Ok(())
 }
@@ -232,7 +239,7 @@ pub fn llm_install(app: AppHandle, m: State<'_, Arc<Model>>, id: String, backend
         s.backend = backend;
         state::save(&root, &s)?;
     }
-    let job = Job { runtime: runtime_job(&m), model: Some((id.clone(), &e.model, e.mmproj.as_ref())) };
+    let job = Job { runtime: runtime_job(&m), model: Some((id.clone(), &e.model, e.mmproj.as_ref())), ..Job::none() };
     start_job(app, m.inner(), id.clone(), job, move |m| {
         let mut s = state::load(&m.root());
         if !s.installed.contains(&id) {
@@ -276,7 +283,7 @@ pub fn runtime_set(app: AppHandle, m: State<'_, Arc<Model>>, backend: Backend) -
     if state::runtime_ready(&root, backend) {
         return Ok(());
     }
-    start_job(app, m.inner(), format!("runtime-{}", backend.name()), Job { runtime: Some(backend), model: None }, |_| Ok(()))
+    start_job(app, m.inner(), format!("runtime-{}", backend.name()), Job { runtime: Some(backend), model: None, ..Job::none() }, |_| Ok(()))
 }
 
 #[derive(Clone, Serialize)]
@@ -313,8 +320,202 @@ pub async fn llm_chat(
         .map_err(|e| e.to_string())?
 }
 
-/// Read an attached file (text, PDF, Word, image).
+/// Read an attached file (text, PDF, Word, image). Images NOTH made itself have no size limit.
 #[tauri::command]
-pub async fn read_attachment(path: String) -> R<crate::attach::Att> {
-    tauri::async_runtime::spawn_blocking(move || crate::attach::read(std::path::Path::new(&path))).await.map_err(|e| e.to_string())?
+pub async fn read_attachment(m: State<'_, Arc<Model>>, path: String) -> R<crate::attach::Att> {
+    let tmp = state::images_tmp(&m.root());
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = std::path::Path::new(&path);
+        let ours = p.canonicalize().ok().zip(tmp.canonicalize().ok()).is_some_and(|(a, b)| a.starts_with(b));
+        if ours { crate::attach::read_limit(p, None) } else { crate::attach::read(p) }
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+// ---- Image models (Gen Image) ----
+
+#[derive(Serialize)]
+pub struct ImageRow {
+    id: &'static str,
+    name: &'static str,
+    download_gb: f64,
+    mem_gb: f64,
+    installed: bool,
+    fit: catalog::Fit,
+    recommended: bool,
+    /// Uses "what to avoid".
+    negative: bool,
+    /// Largest size in pixels (2K needs 3,686,400).
+    max_px: u64,
+}
+
+#[tauri::command]
+pub fn image_catalog(m: State<'_, Arc<Model>>, ram_gb: Option<f64>, vram_gb: Option<f64>) -> Vec<ImageRow> {
+    let root = m.root();
+    let s = state::load(&root);
+    let rec = image::image_recommend(ram_gb.unwrap_or(0.0), vram_gb);
+    image::IMAGE_ENTRIES
+        .iter()
+        .zip(rec)
+        .map(|(e, (_, fit, recommended))| ImageRow {
+            id: e.id,
+            name: e.name,
+            download_gb: (e.download_bytes() as f64 / 1_073_741_824.0 * 10.0).round() / 10.0,
+            mem_gb: e.mem_gb,
+            installed: s.images.iter().any(|x| x == e.id) && state::image_ready(&root, e.id),
+            fit,
+            recommended,
+            negative: e.negative,
+            max_px: e.max_px,
+        })
+        .collect()
+}
+
+#[derive(Serialize)]
+pub struct ImageStatus {
+    on: bool,
+    installed: Vec<String>,
+    runtime_ready: bool,
+    upscaler_ready: bool,
+    installing: Option<Progress>,
+}
+
+#[tauri::command]
+pub fn image_status(m: State<'_, Arc<Model>>) -> ImageStatus {
+    let root = m.root();
+    let s = state::load(&root);
+    let what = m.installing.lock().unwrap().as_ref().map(|i| i.what.clone()).filter(|w| w.starts_with("image:"));
+    ImageStatus {
+        on: s.image_on,
+        installed: s.images.iter().filter(|id| state::image_ready(&root, id)).cloned().collect(),
+        runtime_ready: state::sd_runtime_ready(&root, s.backend),
+        upscaler_ready: state::upscaler_path(&root).is_file(),
+        installing: what.and_then(|w| installing(&m, &w)),
+    }
+}
+
+/// Bytes an image install would download now (runtime as needed + the model), for the confirm.
+#[tauri::command]
+pub fn image_install_size(m: State<'_, Arc<Model>>, id: String, backend: Backend) -> R<u64> {
+    let e = image::image_entry(&id).ok_or_else(|| format!("unknown image model {id}"))?;
+    let root = m.root();
+    let sd = (!state::sd_runtime_ready(&root, backend)).then(|| install::sd_plan(&root, backend));
+    Ok(Job { sd, image: Some(e), ..Job::none() }.total())
+}
+
+/// Install an image model (and the image runtime for `backend` if needed). Progress events use `image:<id>`.
+#[tauri::command]
+pub fn image_install(app: AppHandle, m: State<'_, Arc<Model>>, id: String, backend: Backend, vram_gb: Option<f64>) -> R<()> {
+    let e = image::image_entry(&id).ok_or_else(|| format!("unknown image model {id}"))?;
+    let root = m.root();
+    let mut s = state::load(&root);
+    if s.backend != backend {
+        m.stop();
+        s.backend = backend;
+    }
+    if vram_gb.is_some() {
+        s.vram_gb = vram_gb;
+    }
+    state::save(&root, &s)?;
+    let sd = (!state::sd_runtime_ready(&root, backend)).then(|| install::sd_plan(&root, backend));
+    start_job(app, m.inner(), format!("image:{id}"), Job { sd, image: Some(e), ..Job::none() }, move |m| {
+        let mut s = state::load(&m.root());
+        if !s.images.contains(&id) {
+            s.images.push(id);
+        }
+        s.image_on = true;
+        state::save(&m.root(), &s)
+    })
+}
+
+/// Download the 4K upscaler (about 64 MB).
+#[tauri::command]
+pub fn upscaler_install(app: AppHandle, m: State<'_, Arc<Model>>) -> R<()> {
+    start_job(app, m.inner(), "image:upscaler".into(), Job { upscaler: true, ..Job::none() }, |_| Ok(()))
+}
+
+#[tauri::command]
+pub fn image_remove(m: State<'_, Arc<Model>>, id: String) -> R<()> {
+    m.stop();
+    let root = m.root();
+    install::remove_dir(&state::model_dir(&root, &id))?;
+    let mut s = state::load(&root);
+    s.images.retain(|x| x != &id);
+    state::save(&root, &s)?;
+    tidy_runtimes(&m)
+}
+
+#[tauri::command]
+pub fn image_set_on(m: State<'_, Arc<Model>>, on: bool) -> R<()> {
+    let mut s = state::load(&m.root());
+    s.image_on = on;
+    state::save(&m.root(), &s)?;
+    if !on {
+        m.stop();
+    }
+    Ok(())
+}
+
+#[derive(Clone, Serialize)]
+struct ImageProgress {
+    node: String,
+    image: u32,
+    count: u32,
+    step: u32,
+    steps: u32,
+}
+
+/// Make a Gen Image node's images. `image_path`: a picture to redraw from (when the node asks for it).
+/// Sends "image-progress" while it works; returns the image files (in the temp folder).
+#[tauri::command]
+pub async fn image_gen(app: AppHandle, m: State<'_, Arc<Model>>, node: String, cfg: image::ImageCfgIn, prompt: String, image_path: Option<String>, keep: Option<bool>) -> R<Vec<String>> {
+    let m = m.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let init = match image_path {
+            Some(p) => crate::attach::read_limit(std::path::Path::new(&p), None)?.data_url,
+            None => None,
+        };
+        let on = |image: u32, count: u32, step: u32, steps: u32| {
+            let _ = app.emit("image-progress", ImageProgress { node: node.clone(), image, count, step, steps });
+        };
+        let id = cfg.model.clone();
+        m.gen_image(&id, &cfg, &prompt, init.as_deref(), keep.unwrap_or(false), &on)
+            .map(|v| v.into_iter().map(|p| p.to_string_lossy().into_owned()).collect())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// ■ Stop: cancel the image being made.
+#[tauri::command]
+pub fn image_cancel(m: State<'_, Arc<Model>>) {
+    m.image_cancel.store(true, Ordering::SeqCst);
+}
+
+/// Copy a generated image to where the user chose.
+#[tauri::command]
+pub fn save_file(from: String, to: String) -> R<()> {
+    std::fs::copy(&from, &to).map(|_| ()).map_err(|e| e.to_string())
+}
+
+/// Copy several images into a folder, keeping their names (a number is added if a name is taken).
+#[tauri::command]
+pub fn save_files(from: Vec<String>, dir: String) -> R<u32> {
+    let dir = std::path::Path::new(&dir);
+    let mut n = 0;
+    for f in from {
+        let src = std::path::Path::new(&f);
+        let name = src.file_name().ok_or("bad file")?.to_string_lossy().into_owned();
+        let (stem, ext) = name.rsplit_once('.').unwrap_or((name.as_str(), ""));
+        let mut dest = dir.join(&name);
+        let mut i = 1;
+        while dest.exists() {
+            dest = dir.join(format!("{stem} ({i}).{ext}"));
+            i += 1;
+        }
+        std::fs::copy(src, &dest).map_err(|e| e.to_string())?;
+        n += 1;
+    }
+    Ok(n)
 }

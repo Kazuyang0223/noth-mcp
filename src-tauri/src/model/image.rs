@@ -24,9 +24,6 @@ impl ImageEntry {
     pub fn download_bytes(&self) -> u64 {
         self.files.iter().map(|f| f.1.size).sum()
     }
-    pub fn file(&self, role: &str) -> Option<&Pin> {
-        self.files.iter().find(|f| f.0 == role).map(|f| &f.1)
-    }
 }
 
 macro_rules! hf {

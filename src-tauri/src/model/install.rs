@@ -1,6 +1,8 @@
 //! Download, verify (SHA-256) and lay out runtimes and models. A `.ok` marker is written last.
 use super::pins::{self, Pin};
-use super::state::{self, Backend, MMPROJ_FILE, MODEL_FILE, SERVER_EXE};
+use super::image::ImageEntry;
+use super::state::{self, Backend, MMPROJ_FILE, MODEL_FILE, SD_CLI_EXE, SD_SERVER_EXE, SERVER_EXE};
+use std::path::PathBuf;
 use sha2::{Digest, Sha256};
 use std::fs;
 use std::io::{Read, Write};
@@ -70,14 +72,21 @@ fn fetch(pin: &Pin, dest: &Path, tick: &mut dyn FnMut(u64), stop: &dyn Fn() -> b
     save_checked(get(pin)?, dest, pin.sha256, tick, stop)
 }
 
-/// Unpack llama-server.exe and the DLLs it loads (top-level files only).
-fn unzip(zip: &Path, dir: &Path) -> Result<(), String> {
+fn llama_file(name: &str) -> bool {
+    name == SERVER_EXE || name.ends_with(".dll")
+}
+fn sd_file(name: &str) -> bool {
+    name == SD_SERVER_EXE || name == SD_CLI_EXE || name.ends_with(".dll")
+}
+
+/// Unpack the server and the DLLs it loads (top-level files only).
+fn unzip(zip: &Path, dir: &Path, keep: fn(&str) -> bool) -> Result<(), String> {
     let f = fs::File::open(zip).map_err(|e| e.to_string())?;
     let mut a = zip::ZipArchive::new(f).map_err(|e| e.to_string())?;
     for i in 0..a.len() {
         let mut e = a.by_index(i).map_err(|e| e.to_string())?;
         let name = e.name().to_string();
-        if name.contains('/') || name.contains('\\') || !(name == SERVER_EXE || name.ends_with(".dll")) {
+        if name.contains('/') || name.contains('\\') || !keep(&name) {
             continue;
         }
         let mut out = fs::File::create(dir.join(&name)).map_err(|e| e.to_string())?;
@@ -86,18 +95,50 @@ fn unzip(zip: &Path, dir: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// The CUDA runtime DLLs both llama.cpp and stable-diffusion.cpp load.
+pub const CUDA_DLLS: [&str; 3] = ["cudart64_12.dll", "cublas64_12.dll", "cublasLt64_12.dll"];
+
+/// What the image runtime needs: these downloads, or for CUDA the LLM runtime's DLLs copied instead of CUDART.
+pub struct SdPlan {
+    pub backend: Backend,
+    pub pins: Vec<&'static Pin>,
+    pub copy_from: Option<PathBuf>,
+}
+
+pub fn sd_plan(root: &Path, b: Backend) -> SdPlan {
+    let mut pins = pins::sd_runtime(b);
+    let llama = state::runtime_dir(root, Backend::Cuda);
+    let copy_from = (b == Backend::Cuda && CUDA_DLLS.iter().all(|f| llama.join(f).is_file())).then_some(llama);
+    if copy_from.is_some() {
+        pins.retain(|p| p.url != pins::CUDART.url);
+    }
+    SdPlan { backend: b, pins, copy_from }
+}
+
 /// What one install job downloads.
 pub struct Job {
     pub runtime: Option<Backend>,
     /// (model dir id, model file, vision file)
     pub model: Option<(String, &'static Pin, Option<&'static Pin>)>,
+    /// The image runtime.
+    pub sd: Option<SdPlan>,
+    /// An image model (all its files).
+    pub image: Option<&'static ImageEntry>,
+    /// The 4K upscaler.
+    pub upscaler: bool,
 }
 
 impl Job {
+    pub fn none() -> Job {
+        Job { runtime: None, model: None, sd: None, image: None, upscaler: false }
+    }
     pub fn total(&self) -> u64 {
         let rt: u64 = self.runtime.map_or(0, |b| pins::runtime(b).iter().map(|p| p.size).sum());
         let m = self.model.as_ref().map_or(0, |(_, m, v)| m.size + v.map_or(0, |p| p.size));
-        rt + m
+        let sd: u64 = self.sd.as_ref().map_or(0, |p| p.pins.iter().map(|p| p.size).sum());
+        let img = self.image.map_or(0, |e| e.download_bytes());
+        let up = if self.upscaler { pins::UPSCALER.size } else { 0 };
+        rt + m + sd + img + up
     }
 }
 
@@ -114,7 +155,7 @@ pub fn run_job(root: &Path, job: &Job, progress: &mut dyn FnMut(u64, u64), stop:
         fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         for (i, p) in pins::runtime(b).into_iter().enumerate() {
             let zip = dir.join(format!("download{i}.zip"));
-            let r = fetch(p, &zip, &mut tick, stop).and_then(|_| unzip(&zip, &dir));
+            let r = fetch(p, &zip, &mut tick, stop).and_then(|_| unzip(&zip, &dir, llama_file));
             let _ = fs::remove_file(&zip);
             r?;
         }
@@ -132,6 +173,40 @@ pub fn run_job(root: &Path, job: &Job, progress: &mut dyn FnMut(u64, u64), stop:
             fetch(v, &dir.join(MMPROJ_FILE), &mut tick, stop)?;
         }
         fs::write(dir.join(".ok"), "").map_err(|e| e.to_string())?;
+    }
+    if let Some(p) = &job.sd {
+        let dir = state::sd_runtime_dir(root, p.backend);
+        let _ = fs::remove_file(dir.join(".ok"));
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        for (i, pin) in p.pins.iter().enumerate() {
+            let zip = dir.join(format!("download{i}.zip"));
+            let r = fetch(pin, &zip, &mut tick, stop).and_then(|_| unzip(&zip, &dir, sd_file));
+            let _ = fs::remove_file(&zip);
+            r?;
+        }
+        if let Some(src) = &p.copy_from {
+            for f in CUDA_DLLS {
+                fs::copy(src.join(f), dir.join(f)).map_err(|e| format!("could not copy {f}: {e}"))?;
+            }
+        }
+        if !dir.join(SD_SERVER_EXE).is_file() {
+            return Err("sd-server.exe was not in the download".into());
+        }
+        fs::write(dir.join(".ok"), "").map_err(|e| e.to_string())?;
+    }
+    if let Some(e) = job.image {
+        let dir = state::model_dir(root, e.id);
+        let _ = fs::remove_file(dir.join(".ok"));
+        fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        for (role, pin) in e.files {
+            fetch(pin, &super::imagegen::image_file(&dir, role, pin), &mut tick, stop)?;
+        }
+        fs::write(dir.join(".ok"), "").map_err(|e| e.to_string())?;
+    }
+    if job.upscaler {
+        let p = state::upscaler_path(root);
+        fs::create_dir_all(p.parent().unwrap()).map_err(|e| e.to_string())?;
+        fetch(&pins::UPSCALER, &p, &mut tick, stop)?;
     }
     Ok(())
 }
@@ -188,7 +263,7 @@ mod tests {
 
     #[test]
     fn job_total_counts_runtime_and_model() {
-        let j = Job { runtime: Some(Backend::Cuda), model: Some(("decisions".into(), &pins::DECISIONS, None)) };
+        let j = Job { runtime: Some(Backend::Cuda), model: Some(("decisions".into(), &pins::DECISIONS, None)), ..Job::none() };
         assert_eq!(j.total(), pins::LLAMA_CUDA.size + pins::CUDART.size + pins::DECISIONS.size);
     }
 }

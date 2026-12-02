@@ -15,6 +15,7 @@ pub fn run() {
         .setup(|app| {
             app.manage(watcher::FileWatch::start(app.handle().clone()));
             watcher::start_inbox(app.handle().clone(), noth_core::file::home());
+            model::imagegen::tmp_clear(&app.state::<Arc<model::server::Model>>().root());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -44,6 +45,17 @@ pub fn run() {
             model::runtime_set,
             model::llm_chat,
             model::read_attachment,
+            model::image_catalog,
+            model::image_status,
+            model::image_install_size,
+            model::image_install,
+            model::upscaler_install,
+            model::image_remove,
+            model::image_set_on,
+            model::image_gen,
+            model::image_cancel,
+            model::save_file,
+            model::save_files,
         ])
         .build(tauri::generate_context!())
         .expect("error while running NOTH")
@@ -51,7 +63,9 @@ pub fn run() {
             if let tauri::RunEvent::Exit = ev {
                 // NOTH is closed: MCP goes back to working on files, and the model process ends.
                 noth_core::live::clear_live(&noth_core::file::home());
-                app.state::<Arc<model::server::Model>>().stop();
+                let m = app.state::<Arc<model::server::Model>>();
+                m.stop();
+                model::imagegen::tmp_clear(&m.root());
             }
         });
 }
