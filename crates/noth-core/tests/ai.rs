@@ -1,0 +1,114 @@
+use noth_core::model::{AiMode, Kind, Node};
+use noth_core::validate::parse;
+
+const AI: &str = r#"{"noth":2,"name":"x","nodes":[{"id":"n7","kind":"ai","title":"Safe?",
+ "ai":{"mode":"yesno","question":"Is this safe?","threshold":0.8},
+ "in":[{"id":"en","type":"bool","name":"enable"},{"id":"i1","type":"sig"}],
+ "out":[{"id":"done","type":"bool","name":"done"},
+        {"id":"yes","type":"sig","name":"yes","means":"Reversible"},
+        {"id":"no","type":"sig","name":"no","means":"Destructive"}]}],"edges":[]}"#;
+
+fn choice(n: usize) -> String {
+    let outs: Vec<String> = (1..=n).map(|i| format!(r#"{{"id":"o{i}","type":"sig","name":"opt{i}"}}"#)).collect();
+    format!(
+        r#"{{"noth":2,"name":"x","nodes":[{{"id":"a","kind":"ai","ai":{{"mode":"choice","question":"Which?"}},
+        "in":[{{"id":"en","type":"bool"}},{{"id":"i1","type":"sig"}}],
+        "out":[{{"id":"done","type":"bool"}},{}]}}],"edges":[]}}"#,
+        outs.join(",")
+    )
+}
+
+#[test]
+fn ai_node_roundtrips() {
+    let w = parse(AI).unwrap();
+    let n = &w.nodes[0];
+    assert_eq!(n.kind, Kind::Ai);
+    let cfg = n.ai.as_ref().unwrap();
+    assert_eq!(cfg.mode, AiMode::YesNo);
+    assert_eq!(cfg.question, "Is this safe?");
+    assert_eq!(n.out_port("yes").unwrap().means.as_deref(), Some("Reversible"));
+    let back = parse(&serde_json::to_string(&w).unwrap()).unwrap();
+    assert_eq!(back, w);
+}
+
+#[test]
+fn ai_requires_cfg() {
+    let s = AI.replace(r#""ai":{"mode":"yesno","question":"Is this safe?","threshold":0.8},"#, "");
+    assert!(parse(&s).is_err());
+}
+
+#[test]
+fn ai_choice_needs_2_to_10() {
+    assert!(parse(&choice(1)).is_err());
+    assert!(parse(&choice(11)).is_err());
+    assert!(parse(&choice(3)).is_ok());
+}
+
+#[test]
+fn ai_yesno_needs_yes_no_ports() {
+    let s = AI.replace(r#""id":"no""#, r#""id":"nah""#);
+    assert!(parse(&s).is_err());
+}
+
+#[test]
+fn ai_threshold_in_range() {
+    assert!(parse(&AI.replace("0.8", "1.5")).is_err());
+}
+
+#[test]
+fn new_ai_node_defaults() {
+    let n = Node::new(Kind::Ai, "a".into());
+    let c = n.ai.clone().unwrap();
+    assert_eq!(c.mode, AiMode::YesNo);
+    assert_eq!(c.threshold, Some(0.8));
+    assert!(n.out_port("yes").is_some() && n.out_port("no").is_some() && n.out_port("done").is_some());
+}
+
+mod edits {
+    use noth_core::check::check;
+    use noth_core::edit::{put, PutReq};
+    use noth_core::model::{AiMode, Workflow};
+    use noth_core::steps::steps;
+    use serde_json::json;
+
+    fn wf(v: serde_json::Value) -> Workflow {
+        let mut w = Workflow::empty("s");
+        put(&mut w, serde_json::from_value::<PutReq>(v).unwrap()).unwrap();
+        w
+    }
+
+    fn router() -> Workflow {
+        wf(json!({"nodes":[
+            {"ref":"s","kind":"run","title":"Start"},
+            {"ref":"a","kind":"ai","title":"Route","after":["s"],"ai":{"mode":"choice","question":"Which team?"},
+             "out":[{"id":"o1","type":"sig","name":"billing","means":"Payments"},{"id":"o2","type":"sig","name":"sales"}]},
+            {"ref":"b","title":"Billing team","do":"x"}],
+            "edges":[{"from":["a","o1"],"to":["b","i1"]}]}))
+    }
+
+    #[test]
+    fn put_ai_node_keeps_done() {
+        let w = router();
+        let n = w.nodes.iter().find(|n| n.title == "Route").unwrap();
+        assert_eq!(n.ai.as_ref().unwrap().mode, AiMode::Choice);
+        assert_eq!(n.out_port("o1").unwrap().means.as_deref(), Some("Payments"));
+        assert!(n.out_port("done").is_some(), "done kept: {:?}", n.outs);
+    }
+
+    #[test]
+    fn steps_reads_ai() {
+        let s = steps(&router());
+        assert!(s.contains("Which team?"), "{s}");
+        assert!(s.contains("billing (when Payments)"), "{s}");
+        assert!(s.contains("Billing team") || s.contains("n3"), "{s}");
+    }
+
+    #[test]
+    fn check_ai_empty_question_and_dead_output() {
+        let mut w = router();
+        w.nodes[1].ai.as_mut().unwrap().question.clear();
+        let issues = check(&w);
+        assert!(issues.iter().any(|i| i.msg.contains("no question")), "{issues:?}");
+        assert!(issues.iter().any(|i| i.msg.contains("sales") && i.msg.contains("leads nowhere")), "{issues:?}");
+    }
+}

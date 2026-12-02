@@ -30,7 +30,11 @@ export interface NState {
   queued?: { v: Val | null };
   /** gate: latest value waiting for ON */
   held?: { v: Val | null; pulse: boolean };
+  /** ai: waiting for (or getting) the model's answer about `input` */
+  asking?: boolean;
 }
+/** A Decisions AI question waiting to be sent to the model. */
+export interface Ask { node: string; value: Val | null; epoch: number }
 export interface SimState {
   t: number;
   seq: number;
@@ -39,17 +43,24 @@ export interface SimState {
   window: number[];
   halted?: "cap";
   stopped?: boolean;
+  /** Changes on every reset: answers from an older run are ignored. */
+  epoch: number;
+  /** Questions not yet handed to the model (see takeAsks). */
+  asks: Ask[];
 }
 
 const fresh = (): NState => ({ status: "idle", enabled: true, mem: false, latch: {}, got: {} });
 
+let EPOCH = 0;
+
 export function init(wf: Workflow): SimState {
   const nodes: Record<string, NState> = {};
   for (const n of wf.nodes) nodes[n.id] = fresh();
-  return { t: 0, seq: 0, flights: [], nodes, window: [] };
+  return { t: 0, seq: 0, flights: [], nodes, window: [], epoch: ++EPOCH, asks: [] };
 }
 
-export const idle = (s: SimState) => s.flights.length === 0 && !Object.values(s.nodes).some((n) => n.status === "run");
+export const idle = (s: SimState) =>
+  s.flights.length === 0 && !Object.values(s.nodes).some((n) => n.status === "run" || n.asking);
 
 type Rng = () => number;
 const pick = <T,>(xs: T[], rng: Rng): T => xs[Math.min(xs.length - 1, Math.floor(rng() * xs.length))];
@@ -62,6 +73,8 @@ class Run {
       ...s,
       flights: [...s.flights],
       window: [...s.window],
+      asks: [...(s.asks ?? [])],
+      epoch: s.epoch ?? 0,
       nodes: Object.fromEntries(
         Object.entries(s.nodes).map(([k, v]) => [k, { ...v, latch: { ...v.latch }, got: { ...v.got } }]),
       ),
@@ -72,7 +85,8 @@ class Run {
     for (const id of Object.keys(this.s.nodes)) {
       const n = live.get(id);
       if (!n) delete this.s.nodes[id];
-      else if (n.kind !== "task" && this.s.nodes[id].status === "run") this.s.nodes[id] = { ...this.s.nodes[id], status: "idle", until: undefined };
+      else if (n.kind !== "ai" && this.s.nodes[id].asking) this.s.nodes[id] = { ...this.s.nodes[id], status: "idle", asking: false };
+      else if (n.kind !== "task" && n.kind !== "ai" && this.s.nodes[id].status === "run") this.s.nodes[id] = { ...this.s.nodes[id], status: "idle", until: undefined };
     }
     for (const n of wf.nodes) this.s.nodes[n.id] ??= fresh(); // nodes added while running
   }
@@ -119,6 +133,15 @@ class Run {
       st.queued = undefined;
       this.startTask(n, q);
     }
+  }
+
+  /** ai: wait for the model (useSim sends the question, then calls answer). */
+  ask(n: WNode, v: Val | null) {
+    const st = this.ns(n.id);
+    st.status = "wait";
+    st.asking = true;
+    st.input = v;
+    this.s.asks.push({ node: n.id, value: v, epoch: this.s.epoch });
   }
 
   gate(n: WNode): boolean | undefined {
@@ -175,14 +198,20 @@ class Run {
     switch (n.kind) {
       case "task":
       case "decision":
+      case "ai":
         if (port === "en") {
           st.enabled = f.value === true;
-          if (!st.enabled) { st.status = "off"; st.until = undefined; st.queued = undefined; }
+          if (!st.enabled) { st.status = "off"; st.until = undefined; st.queued = undefined; st.asking = false; }
           else if (st.status === "off") st.status = "idle";
           return true;
         }
         if (!st.enabled) return true;
         if (n.kind === "decision") return this.route(n, st, f);
+        if (n.kind === "ai") {
+          if (st.asking) st.queued = { v: f.value };
+          else this.ask(n, f.value);
+          return true;
+        }
         if (st.status === "run") st.queued = { v: f.value };
         else this.startTask(n, f.value);
         return true;
@@ -313,5 +342,43 @@ export function advance(s: SimState, wf: Workflow, dtMs: number, speed: number, 
     if (r.s.halted || r.s.stopped) return r.s;
   }
   r.s.t = target;
+  return r.s;
+}
+
+/** Hand the waiting questions to the caller (useSim queues them for the model). */
+export function takeAsks(s: SimState): { state: SimState; asks: Ask[] } {
+  if (!s.asks?.length) return { state: s, asks: [] };
+  return { state: { ...s, asks: [] }, asks: s.asks };
+}
+
+/** The model started on this node's question: show it as running. */
+export function started(s: SimState, node: string): SimState {
+  const st = s.nodes[node];
+  if (!st?.asking) return s;
+  return { ...s, nodes: { ...s.nodes, [node]: { ...st, status: "run" } } };
+}
+
+/**
+ * The model answered: pass the value the node received to `out` (null = pick at random), then ON on done.
+ * Answers from an older run (other epoch) or for a node that is no longer asking are ignored.
+ */
+export function answer(s: SimState, wf: Workflow, node: string, out: string | null, epoch: number, rng: Rng): SimState {
+  if (s.epoch !== epoch || !s.nodes[node]?.asking) return s;
+  const r = new Run(s, wf, rng);
+  const n = r.node(node);
+  const st = r.ns(node);
+  if (!n || n.kind !== "ai" || !st.asking) return s;
+  const sigs = (n.out ?? []).filter((p) => p.type !== "bool");
+  const port = sigs.find((p) => p.id === out) ?? (sigs.length ? pick(sigs, rng) : undefined);
+  const v = st.input ?? null;
+  st.asking = false;
+  st.status = "done";
+  if (port) r.emit(n.id, port.id, v, false);
+  if (n.out?.some((p) => p.id === "done")) r.emit(n.id, "done", true, true);
+  if (st.queued) {
+    const q = st.queued.v;
+    st.queued = undefined;
+    r.ask(n, q);
+  }
   return r.s;
 }

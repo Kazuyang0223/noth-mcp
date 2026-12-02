@@ -28,7 +28,7 @@ function fields<T extends object>(b: T, m: T, t: T): T {
 const byId = <T extends { id: string }>(xs: T[]) => new Map(xs.map((x) => [x.id, x]));
 
 /** Merge one collection. Also returns user-added items whose id clashed with an AI addition. */
-function mergeList<T extends { id: string }>(base: T[], mine: T[], theirs: T[]) {
+function mergeList<T extends { id: string }>(base: T[], mine: T[], theirs: T[], tie: (b: T, m: T, t: T, merged: T) => T = (_b, _m, _t, x) => x) {
   const B = byId(base), M = byId(mine), T = byId(theirs);
   const out: T[] = [];
   const clashed: T[] = [];
@@ -40,15 +40,19 @@ function mergeList<T extends { id: string }>(base: T[], mine: T[], theirs: T[]) 
     } else if (!m) {
       if (!eq(t, b)) out.push(t); // the user deleted it but the AI changed it: AI wins
     } else {
-      out.push(fields(b, m, t));
+      out.push(tie(b, m, t, fields(b, m, t)));
     }
   }
   for (const m of mine) if (!B.has(m.id) && !T.has(m.id)) out.push(m);
   return { out, clashed };
 }
 
+/** Decisions AI: the mode and its answer outputs only make sense together, so if the AI touched either, take both. */
+const aiTie = (b: WNode, _m: WNode, t: WNode, x: WNode): WNode =>
+  t.kind === "ai" && (!eq(t.ai, b.ai) || !eq(t.out, b.out)) ? { ...x, ai: t.ai, out: t.out } : x;
+
 export function merge3(base: Workflow, mine: Workflow, theirs: Workflow): Workflow {
-  const nodes = mergeList<WNode>(base.nodes, mine.nodes, theirs.nodes);
+  const nodes = mergeList<WNode>(base.nodes, mine.nodes, theirs.nodes, aiTie);
   const rename = new Map<string, string>();
   for (const n of nodes.clashed) {
     const id = nextId("n", [...nodes.out.map((x) => x.id), ...mine.nodes.map((x) => x.id)]);

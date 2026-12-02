@@ -4,6 +4,7 @@ import { addFrame, addNode, refitFrames, useDoc } from "../model/doc";
 import { estimateSize } from "./size";
 import type { Kind } from "../model/types";
 import { useT } from "../store";
+import { useModel } from "../aimodel";
 import { GLYPH } from "./NodeCard";
 
 type Item = Kind | "frame";
@@ -22,6 +23,9 @@ export function Palette() {
   const t = useT();
   const { screenToFlowPosition } = useReactFlow();
   const edit = useDoc((s) => s.edit);
+  const installed = useModel((s) => s.installed);
+  // Decisions AI is offered once the model is installed.
+  const groups = GROUPS.map((g) => (g.key === "flow" && installed ? { ...g, kinds: ["run", "task", "decision", "ai", "stop"] as Item[] } : g));
   const [drag, setDrag] = useState<{ k: Item; x: number; y: number } | null>(null);
 
   useEffect(() => {
@@ -47,7 +51,7 @@ export function Palette() {
   return (
     <>
       <div className="palette">
-        {GROUPS.map((g) => (
+        {groups.map((g) => (
           <div key={g.key} className="pgroup">
             <div className="plabel">{t(`palette.${g.key}`)}</div>
             {g.kinds.map((k) => (

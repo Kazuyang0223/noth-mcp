@@ -1,14 +1,17 @@
 // Mirrors crates/noth-core/src/model.rs (the saved file format).
 export type Kind =
   | "task" | "decision" | "and" | "or" | "not" | "xor" | "nor" | "nand" | "xnor"
-  | "gate" | "emit" | "pulse" | "memory" | "run" | "stop";
+  | "gate" | "emit" | "pulse" | "memory" | "run" | "stop" | "ai";
 export type PType = "sig" | "bool" | "any";
 export type EType = "sig" | "bool";
 export type Val = string | number | boolean;
 export type XY = [number, number];
 export type PortRef = [string, string];
 
-export interface Port { id: string; type: PType; name?: string; when?: Val[]; value?: Val }
+/** ai outputs: `means` is "choose when" for that answer. */
+export interface Port { id: string; type: PType; name?: string; when?: Val[]; value?: Val; means?: string }
+export type AiMode = "yesno" | "choice";
+export interface AiCfg { mode: AiMode; question: string; threshold?: number }
 export interface Rule { when: Val[]; out: string; send?: Val }
 export interface WNode {
   id: string;
@@ -22,6 +25,8 @@ export interface WNode {
   /** decision: input values listed on its left side */
   cases?: Val[];
   value?: Val;
+  /** ai: the question and how to answer it */
+  ai?: AiCfg;
   pos?: XY;
 }
 export interface WEdge { id: string; from: PortRef; to: PortRef; type: EType; color?: string; via?: XY[] }

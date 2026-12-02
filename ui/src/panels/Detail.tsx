@@ -4,6 +4,7 @@ import type { Port, Rule, Val, WNode, Workflow } from "../model/types";
 import { useStore, useT } from "../store";
 import { Segmented } from "../ui/Switch";
 import { BOOL, SIG, SWATCHES } from "../canvas/EdgeView";
+import { AiFields } from "./AiFields";
 
 /**
  * Edit-in-place field. Saves on blur (and Enter for single-line). While focused, outside updates
@@ -90,7 +91,7 @@ function useDraggable() {
   return { ref, pos, onPointerDown, reset };
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
+export function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return <div className="field"><label>{label}</label><div>{children}</div></div>;
 }
 
@@ -166,6 +167,8 @@ function NodeFields({ n }: { n: WNode }) {
           </div>
         </Row>
       )}
+
+      {n.kind === "ai" && <AiFields n={n} />}
 
       {n.kind === "emit" && (
         <Row label={t("detail.emitValue")}>

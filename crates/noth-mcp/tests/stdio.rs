@@ -179,3 +179,13 @@ fn reads_the_screen_and_sends_edits_to_it() {
     assert_eq!(shown.node("n2").unwrap().do_, "Fix it");
     assert!(!home.join("flow.json").exists(), "the edit went to the screen, not the file");
 }
+
+#[test]
+fn put_description_mentions_ai() {
+    let d = tempfile::tempdir().unwrap();
+    let mut m = Mcp::start(d.path());
+    init(&mut m);
+    let list = m.req("tools/list", json!({}));
+    let put = list["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "put").unwrap();
+    assert!(put["description"].as_str().unwrap().contains("ai{mode"));
+}
