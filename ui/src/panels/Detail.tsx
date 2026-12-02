@@ -5,6 +5,7 @@ import { useStore, useT } from "../store";
 import { Segmented } from "../ui/Switch";
 import { BOOL, SIG, SWATCHES } from "../canvas/EdgeView";
 import { AiFields } from "./AiFields";
+import { LlmFields } from "./LlmFields";
 
 /**
  * Edit-in-place field. Saves on blur (and Enter for single-line). While focused, outside updates
@@ -169,6 +170,7 @@ function NodeFields({ n }: { n: WNode }) {
       )}
 
       {n.kind === "ai" && <AiFields n={n} />}
+      {n.kind === "llm" && <LlmFields n={n} />}
 
       {n.kind === "emit" && (
         <Row label={t("detail.emitValue")}>

@@ -5,6 +5,8 @@ import { estimateSize } from "./size";
 import type { Kind } from "../model/types";
 import { useT } from "../store";
 import { useModel } from "../aimodel";
+import { useLlm } from "../llm";
+import { patchNode } from "../model/doc";
 import { GLYPH } from "./NodeCard";
 
 type Item = Kind | "frame";
@@ -24,8 +26,11 @@ export function Palette() {
   const { screenToFlowPosition } = useReactFlow();
   const edit = useDoc((s) => s.edit);
   const installed = useModel((s) => s.installed);
-  // Decisions AI is offered once the model is installed.
-  const groups = GROUPS.map((g) => (g.key === "flow" && installed ? { ...g, kinds: ["run", "task", "decision", "ai", "output", "stop"] as Item[] } : g));
+  const llms = useLlm((s) => s.installed);
+  // Decisions AI / LLM nodes are offered once their models are installed.
+  const groups = GROUPS.map((g) => (g.key === "flow"
+    ? { ...g, kinds: ["run", "task", "decision", ...(installed ? ["ai"] : []), ...(llms.length ? ["llm"] : []), "output", "stop"] as Item[] }
+    : g));
   const [drag, setDrag] = useState<{ k: Item; x: number; y: number } | null>(null);
 
   useEffect(() => {
@@ -38,7 +43,12 @@ export function Palette() {
       if (!el?.closest(".react-flow") || el.closest(".palette")) return;
       const p = screenToFlowPosition({ x: e.clientX, y: e.clientY });
       if (k === "frame") edit((w) => refitFrames(addFrame(w, [p.x - 40, p.y - 20]), estimateSize));
-      else edit((w) => addNode(w, k, [p.x - 60, p.y - 20]));
+      else edit((w) => {
+        const next = addNode(w, k, [p.x - 60, p.y - 20]);
+        const id = next.nodes[next.nodes.length - 1].id;
+        const first = useLlm.getState().installed[0];
+        return k === "llm" && first ? patchNode(next, id, { llm: { model: first } }) : next;
+      });
     };
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up, { once: true });

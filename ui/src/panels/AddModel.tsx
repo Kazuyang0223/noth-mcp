@@ -1,0 +1,109 @@
+// "Add a Local LLM": the user enters RAM and VRAM (or none), picks Vulkan/CUDA, then a model that fits.
+import { useEffect, useState } from "react";
+import { api, type CatalogRow } from "../api";
+import { useLlm } from "../llm";
+import { backendChoices, type Backend, type Gpu } from "../llmPick";
+import { useStore, useT } from "../store";
+import { Segmented } from "../ui/Switch";
+import { Modal } from "./Settings";
+
+export function AddModel() {
+  const t = useT();
+  const setPanel = useStore((s) => s.setPanel);
+  const [ram, setRam] = useState("");
+  const [vram, setVram] = useState("");
+  const [noGpu, setNoGpu] = useState(false);
+  const [gpus, setGpus] = useState<Gpu[]>([]);
+  const [backend, setBackend] = useState<Backend>("cpu");
+  const [rows, setRows] = useState<CatalogRow[]>([]);
+  const [pick, setPick] = useState<string | null>(null);
+
+  // Pre-fill from this PC (the user can change it).
+  useEffect(() => {
+    api.sysInfo().then((s) => {
+      if (s.ram_gb) setRam(String(Math.round(s.ram_gb)));
+      setGpus(s.gpus);
+      const best = [...s.gpus].sort((a, b) => (b.vram_gb ?? 0) - (a.vram_gb ?? 0))[0];
+      if (best?.vram_gb) setVram(String(Math.round(best.vram_gb)));
+      else setNoGpu(true);
+    }).catch(() => setNoGpu(true));
+  }, []);
+
+  const ramN = Number(ram) || 0;
+  const vramN = noGpu ? null : Number(vram) || 0;
+  const choices = backendChoices(vramN, gpus);
+  useEffect(() => {
+    setBackend((b) => (choices.length ? (choices.includes(b) ? b : choices[0]) : "cpu"));
+  }, [choices.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!ramN) { setRows([]); return; }
+    api.llmCatalog(ramN, vramN).then((r) => {
+      setRows(r);
+      setPick((p) => (p && r.find((x) => x.id === p && x.fit !== "toobig" && !x.installed) ? p : r.find((x) => x.recommended && !x.installed)?.id ?? null));
+    }).catch(() => setRows([]));
+  }, [ramN, vramN]);
+
+  const chosen = rows.find((r) => r.id === pick);
+  const install = async () => {
+    if (!chosen) return;
+    const ok = await useStore.getState().confirm(t("llm.confirmInstall", { name: chosen.name, size: chosen.download_gb, mem: chosen.mem_gb }));
+    if (ok !== "yes") return;
+    setPanel(null);
+    await useLlm.getState().install(chosen.id, backend);
+  };
+
+  return (
+    <Modal title={t("llm.addTitle")}>
+      <p className="hint" style={{ marginTop: 0 }}>{t("llm.addIntro")}</p>
+      <div className="group">
+        <div className="row">
+          <div className="grow">{t("llm.ram")}</div>
+          <input className="input num" type="number" min={1} value={ram} onChange={(e) => setRam(e.target.value)} /> GB
+        </div>
+        <div className="row">
+          <div className="grow">{t("llm.vram")}<small>{gpus.map((g) => g.name).join(", ") || t("llm.noGpuFound")}</small></div>
+          {!noGpu && <><input className="input num" type="number" min={1} value={vram} onChange={(e) => setVram(e.target.value)} /> GB</>}
+          <Segmented<"gpu" | "none"> value={noGpu ? "none" : "gpu"} onChange={(v) => setNoGpu(v === "none")}
+            options={[{ v: "gpu", label: t("llm.hasGpu") }, { v: "none", label: t("llm.noGpu") }]} />
+        </div>
+        {choices.length > 0 && (
+          <div className="row">
+            <div className="grow">{t("llm.backend")}<small>{t(backend === "cuda" ? "llm.cudaHint" : "llm.vulkanHint")}</small></div>
+            <Segmented<Backend> value={backend} onChange={setBackend}
+              options={choices.map((c) => ({ v: c, label: c === "cuda" ? "CUDA" : "Vulkan" }))} />
+          </div>
+        )}
+      </div>
+
+      <div className="hint" style={{ margin: "10px 0 6px" }}>{t("llm.pick")}</div>
+      <div className="models">
+        {rows.map((r) => {
+          const off = r.fit === "toobig" || r.installed;
+          return (
+            <button key={r.id} className={`model-row${pick === r.id ? " on" : ""}${off ? " off" : ""}`} disabled={off} onClick={() => setPick(r.id)}>
+              <span className="mr-name">{r.name}{r.recommended && !r.installed && <span className="mr-rec">{t("llm.recommended")}</span>}</span>
+              <span className="mr-tags">
+                {r.vision && <span>{t("llm.vision")}</span>}
+                {r.think && <span>{t("llm.think")}</span>}
+                {r.tools && <span>{t("llm.tools")}</span>}
+              </span>
+              <span className="mr-num">{t("llm.size", { n: r.download_gb })}</span>
+              <span className="mr-num">{t("llm.mem", { n: r.mem_gb })}</span>
+              <span className={`mr-fit f-${r.fit}`}>{r.installed ? t("llm.installedTag") : t(`llm.fit.${r.fit}`)}</span>
+            </button>
+          );
+        })}
+        {!rows.length && <div className="hint">{t("llm.enterRam")}</div>}
+      </div>
+
+      <div className="actions" style={{ display: "flex", marginTop: 14 }}>
+        <span className="spacer" />
+        <button className="btn" onClick={() => setPanel(null)}>{t("common.cancel")}</button>
+        <button className="btn primary" disabled={!chosen} onClick={install} style={{ marginLeft: 8 }}>
+          {chosen ? t("llm.installNamed", { name: chosen.name }) : t("model.install")}
+        </button>
+      </div>
+    </Modal>
+  );
+}

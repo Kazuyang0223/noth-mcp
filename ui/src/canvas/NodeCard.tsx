@@ -5,13 +5,14 @@ import { KINDS, isLogic } from "../model/kinds";
 import type { Port, Val, WNode } from "../model/types";
 import { useSim } from "../sim/useSim";
 import { useModel } from "../aimodel";
+import { modelName, useLlm } from "../llm";
 import { removeAiOption } from "../model/ai";
 import { boardRows, D_ROW, WiringBoard } from "./DecisionBoard";
 import { useStore, useT } from "../store";
 
 export const GLYPH: Record<string, string> = {
   task: "▭", decision: "◇", and: "∧", or: "∨", not: "¬", xor: "⊕", nor: "⊽", nand: "⊼", xnor: "⊙",
-  gate: "⧖", emit: "◉", pulse: "⌁", memory: "◫", run: "▶", stop: "■", frame: "⬚", ai: "◈", output: "▣",
+  gate: "⧖", emit: "◉", pulse: "⌁", memory: "◫", run: "▶", stop: "■", frame: "⬚", ai: "◈", output: "▣", llm: "✧",
 };
 
 export type CardData = { n: WNode; touched: boolean };
@@ -58,6 +59,8 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
   const openMenu = useStore((s) => s.openMenu);
   const modelReady = useModel((s) => s.installed && s.on);
   const modelInstalled = useModel((s) => s.installed);
+  const llmReady = useLlm((s) => s.on && s.installed.length > 0);
+  const llmCat = useLlm((s) => s.catalog);
 
   const portMenu = (e: React.MouseEvent, p: Port) => {
     e.preventDefault();
@@ -146,8 +149,9 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
 
   const ai = n.kind === "ai";
   const out = n.kind === "output";
+  const llmN = n.kind === "llm";
   return (
-    <div className={cls} style={{ minHeight: HEAD + rows * ROW + 8 + (ai ? 26 : 0) + (out ? 40 : 0) }}>
+    <div className={cls} style={{ minHeight: HEAD + rows * ROW + 8 + (ai || llmN ? 26 : 0) + (out ? 40 : 0) }}>
       <div className="head">
         <span className="glyph">{GLYPH[n.kind]}</span>
         <span className="title">{n.title || t(`kind.${n.kind}`)}</span>
@@ -165,6 +169,13 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
           <span className="pout">{outs[i] ? outLabel(n, outs[i], t) : ""}</span>
         </div>
       ))}
+      {llmN && (
+        <div className="aiq" title={n.do}>
+          {!llmReady && <span className="aibadge">{t("llm.notReady")}</span>}
+          <span className="llm-model">{n.llm?.model ? modelName(llmCat, n.llm.model) : t("llm.noModel")}</span>
+          {n.do || <span className="muted">{t("llm.noInstruction")}</span>}
+        </div>
+      )}
       {out && (
         <div className="outval" title={sim?.shown ? show(sim.shown.v ?? "") : undefined}>
           {sim?.shown ? <>

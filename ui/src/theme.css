@@ -419,3 +419,29 @@ h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .node .outv { font-size: 15px; font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
 .node .outn { font-size: 10px; color: var(--muted); flex: none; }
 .node .outval .muted { color: var(--muted); font-size: 11px; }
+
+/* ---- Local LLM ---- */
+.node.k-llm { min-width: 230px; }
+.node.k-llm .glyph { color: #7dd3fc; }
+.node .llm-model { display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 5px; background: rgba(125, 211, 252, 0.12); color: #7dd3fc; font-size: 10px; }
+.input.num { width: 70px; text-align: right; }
+.models { display: grid; gap: 6px; max-height: 300px; overflow: auto; }
+.model-row {
+  display: grid; grid-template-columns: 1.4fr 1.2fr 0.9fr 0.9fr 1.1fr; align-items: center; gap: 8px; text-align: left;
+  padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface-2); color: var(--text);
+  font: inherit; font-size: 12px; cursor: pointer;
+}
+.model-row:hover { border-color: var(--line-2); }
+.model-row.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.model-row.off { opacity: 0.45; cursor: default; }
+.mr-name { font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.mr-rec { font-size: 10px; font-weight: 500; color: #d4ff3a; border: 1px solid rgba(212, 255, 58, 0.4); border-radius: 5px; padding: 0 5px; }
+.mr-tags { display: flex; gap: 4px; flex-wrap: wrap; }
+.mr-tags span { font-size: 10px; color: var(--muted); border: 1px solid var(--line-2); border-radius: 5px; padding: 0 5px; }
+.mr-num { color: var(--muted); font-variant-numeric: tabular-nums; }
+.mr-fit { font-size: 11px; }
+.mr-fit.f-fast { color: var(--done); }
+.mr-fit.f-fits { color: var(--text); }
+.mr-fit.f-toobig { color: var(--err); }
+.reasoning summary { cursor: pointer; color: var(--muted); font-size: 12px; }
+.reasoning pre { white-space: pre-wrap; font: 12px/1.5 var(--font); color: var(--muted); max-height: 200px; overflow: auto; margin: 6px 0 0; }

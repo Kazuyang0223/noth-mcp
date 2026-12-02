@@ -58,8 +58,11 @@ export function startModel() {
   if (started) return;
   started = true;
   useModel.getState().refresh().catch(() => undefined);
-  listen<{ done: number; total: number }>("model-progress", (e) => useModel.setState({ progress: e.payload }));
-  listen<{ ok: boolean; err?: string }>("model-done", (e) => {
+  listen<{ what: string; done: number; total: number }>("model-progress", (e) => {
+    if (e.payload.what === "decisions") useModel.setState({ progress: e.payload });
+  });
+  listen<{ what: string; ok: boolean; err?: string }>("model-done", (e) => {
+    if (e.payload.what !== "decisions") return;
     useModel.setState({ progress: null });
     const t = useStore.getState().toast;
     if (e.payload.ok) t(tNow("model.installed"));
