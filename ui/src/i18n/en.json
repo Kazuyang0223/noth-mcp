@@ -108,5 +108,7 @@
   "frame.noteHint": "What this group means, e.g. React + TypeScript",
   "frame.members": "Nodes",
   "frame.empty": "none yet: drag nodes inside",
-  "palette.organize": "Organize"
+  "palette.organize": "Organize",
+  "task.all": "work",
+  "task.match": "work → if"
 }

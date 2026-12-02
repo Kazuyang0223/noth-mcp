@@ -108,5 +108,7 @@
   "frame.noteHint": "このまとまりの意味。例：React + TypeScript",
   "frame.members": "含まれるノード",
   "frame.empty": "まだありません（ノードを枠の中へドラッグ）",
-  "palette.organize": "整理"
+  "palette.organize": "整理",
+  "task.all": "作業",
+  "task.match": "作業→判定"
 }

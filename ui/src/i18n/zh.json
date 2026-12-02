@@ -108,5 +108,7 @@
   "frame.noteHint": "这一组的含义，例如 React + TypeScript",
   "frame.members": "包含的节点",
   "frame.empty": "暂无（把节点拖进框内）",
-  "palette.organize": "整理"
+  "palette.organize": "整理",
+  "task.all": "工作",
+  "task.match": "工作→判定"
 }
