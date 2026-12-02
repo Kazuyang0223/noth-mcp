@@ -280,10 +280,11 @@ pub fn runtime_set(app: AppHandle, m: State<'_, Arc<Model>>, backend: Backend) -
     let mut s = state::load(&root);
     s.backend = backend;
     state::save(&root, &s)?;
-    if state::runtime_ready(&root, backend) {
+    let job = imagegen::backend_job(&root, backend);
+    if job.runtime.is_none() && job.sd.is_none() {
         return Ok(());
     }
-    start_job(app, m.inner(), format!("runtime-{}", backend.name()), Job { runtime: Some(backend), model: None, ..Job::none() }, |_| Ok(()))
+    start_job(app, m.inner(), format!("runtime-{}", backend.name()), job, |_| Ok(()))
 }
 
 #[derive(Clone, Serialize)]
@@ -491,7 +492,7 @@ pub async fn image_gen(app: AppHandle, m: State<'_, Arc<Model>>, node: String, c
 /// ■ Stop: cancel the image being made.
 #[tauri::command]
 pub fn image_cancel(m: State<'_, Arc<Model>>) {
-    m.image_cancel.store(true, Ordering::SeqCst);
+    m.cancel_images();
 }
 
 /// Copy a generated image to where the user chose.

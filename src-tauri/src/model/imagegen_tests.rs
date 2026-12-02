@@ -35,6 +35,8 @@ fn image_install_reuses_llm_cuda_dlls() {
     for f in ["cudart64_12.dll", "cublas64_12.dll", "cublasLt64_12.dll"] {
         fs::write(rt.join(f), "x").unwrap();
     }
+    fs::write(rt.join(state::SERVER_EXE), "x").unwrap();
+    fs::write(rt.join(".ok"), "").unwrap();
     let reuse = Job { image: Some(k), sd: Some(install::sd_plan(root, Backend::Cuda)), ..Job::none() };
     assert_eq!(reuse.total(), pins::SD_CUDA.size + k.download_bytes());
     let up = Job { upscaler: true, ..Job::none() };
@@ -120,9 +122,49 @@ fn real_image_generation() {
     let m2 = m.clone();
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(4));
-        m2.image_cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+        m2.cancel_images();
     });
     let r = m.gen_image(e.id, &cfg(serde_json::json!({"model":"flux2-klein-4b","quality":"1080p","count":4})), "a forest", None, false, &log);
     println!("cancel -> {r:?}");
     assert_eq!(r.unwrap_err(), "cancelled");
+}
+
+#[test]
+fn stop_then_rerun_still_cancels_the_old_job() {
+    let d = tempfile::tempdir().unwrap();
+    let m = super::server::Model::new(d.path().to_path_buf());
+    let old = m.image_token();
+    m.cancel_images();
+    let new = m.image_token(); // a new run starts right after Stop
+    assert!(old.cancelled(&m), "the job that was running is still told to stop");
+    assert!(!new.cancelled(&m), "the new run is not cancelled");
+}
+
+#[test]
+fn switching_backend_also_brings_the_image_runtime() {
+    let d = tempfile::tempdir().unwrap();
+    let root = d.path();
+    let mut s = state::load(root);
+    s.images = vec!["flux2-klein-4b".into()];
+    state::save(root, &s).unwrap();
+    let j = backend_job(root, Backend::Vulkan);
+    assert_eq!(j.runtime, Some(Backend::Vulkan));
+    assert_eq!(j.sd.as_ref().map(|p| p.backend), Some(Backend::Vulkan));
+    s.images.clear();
+    state::save(root, &s).unwrap();
+    assert!(backend_job(root, Backend::Vulkan).sd.is_none());
+}
+
+#[test]
+fn cuda_dlls_copied_only_from_a_finished_llm_runtime() {
+    let d = tempfile::tempdir().unwrap();
+    let rt = state::runtime_dir(d.path(), Backend::Cuda);
+    fs::create_dir_all(&rt).unwrap();
+    for f in install::CUDA_DLLS {
+        fs::write(rt.join(f), "x").unwrap();
+    }
+    assert!(install::sd_plan(d.path(), Backend::Cuda).copy_from.is_none(), "no .ok yet: download CUDART");
+    fs::write(rt.join(state::SERVER_EXE), "x").unwrap();
+    fs::write(rt.join(".ok"), "").unwrap();
+    assert!(install::sd_plan(d.path(), Backend::Cuda).copy_from.is_some());
 }

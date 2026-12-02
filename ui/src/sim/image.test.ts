@@ -51,6 +51,19 @@ describe("useSim: Gen Image", () => {
     expect((seen[0] as unknown[])[1]).toBeUndefined();
   });
 
+  it("a failed generation passes on why it failed", async () => {
+    const w = flow();
+    useSim.getState().setImage(async () => { throw new Error("4K needs the upscaler"); });
+    useSim.getState().reset(w);
+    const seen: unknown[] = [];
+    useSim.getState().setOnOutput((o) => seen.push(o.value));
+    useSim.getState().fire(w, "n1");
+    ticks(w, EDGE_MS + 100);
+    await flush();
+    ticks(w, EDGE_MS + 200);
+    expect(String(seen[0])).toContain("4K needs the upscaler");
+  });
+
   it("the runner's images reach the output; reset cancels the job being made", async () => {
     const w = flow();
     let cancels = 0;

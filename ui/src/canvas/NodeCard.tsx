@@ -63,6 +63,7 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
   const llmCat = useLlm((s) => s.catalog);
   const imgReady = useImage((s) => s.on && s.installed.length > 0);
   const imgCat = useImage((s) => s.catalog);
+  const imgInstalled = useImage((s) => s.installed);
 
   const portMenu = (e: React.MouseEvent, p: Port) => {
     e.preventDefault();
@@ -178,7 +179,7 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
       ))}
       {imgN && (
         <div className="aiq" title={n.do}>
-          {!imgReady && <span className="aibadge">{t("image.notReady")}</span>}
+          {(!imgReady || (n.image?.model && !imgInstalled.includes(n.image.model))) && <span className="aibadge">{t(imgReady ? "llm.notInstalled" : "image.notReady")}</span>}
           <span className="llm-model">{n.image?.model ? imageName(imgCat, n.image.model) : t("llm.noModel")}</span>
           <span className="img-spec">{n.image?.ratio} · {n.image?.quality === "4k" ? "4K" : n.image?.quality === "2k" ? "2K" : n.image?.quality}{(n.image?.count ?? 1) > 1 ? ` · ×${n.image?.count}` : ""}</span>
           {n.do || <span className="muted">{t("llm.noInstruction")}</span>}
@@ -193,11 +194,14 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
       )}
       {out && (
         <div className="outval" title={sim?.shown ? show(sim.shown.v ?? "") : undefined}>
-          {shownImg ? <OutThumb a={shownImg} n={sim?.shown?.att?.filter((a) => a.kind === "image").length ?? 1} /> : sim?.shown ? <>
+          {sim?.shown ? <>
             <span className="outv">{sim.shown.v === null ? "—" : show(sim.shown.v)}</span>
             <span className="outn">×{sim.shown.n}</span>
           </> : <span className="muted">{t("output.empty")}</span>}
         </div>
+      )}
+      {out && shownImg && (
+        <div className="outimg"><OutThumb a={shownImg} n={sim?.shown?.att?.filter((a) => a.kind === "image").length ?? 1} /></div>
       )}
       {ai && (
         <div className="aiq" title={n.ai?.question}>

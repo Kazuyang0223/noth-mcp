@@ -41,8 +41,8 @@ pub struct Model {
     spawner: Spawner,
     pub installing: Mutex<Option<Installing>>,
     pub cancel: AtomicBool,
-    /// Set by ■ Stop: the image job being made is cancelled.
-    pub image_cancel: AtomicBool,
+    /// Bumped by ■ Stop: every image job started before it is cancelled.
+    pub image_stops: std::sync::atomic::AtomicU64,
 }
 
 impl Model {
@@ -53,7 +53,7 @@ impl Model {
     pub fn with_spawner(home: PathBuf, spawner: Spawner) -> Arc<Model> {
         let root = state::root(&home);
         let _ = state::migrate_v03(&root);
-        Arc::new(Model { home, queue: Queue::default(), cur: Mutex::new(None), spawner, installing: Mutex::new(None), cancel: Default::default(), image_cancel: Default::default() })
+        Arc::new(Model { home, queue: Queue::default(), cur: Mutex::new(None), spawner, installing: Mutex::new(None), cancel: Default::default(), image_stops: Default::default() })
     }
 
     pub fn root(&self) -> PathBuf {

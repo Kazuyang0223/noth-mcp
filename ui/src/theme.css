@@ -618,3 +618,4 @@ details.advanced > summary { cursor: pointer; color: var(--muted); font-size: 12
 .gen-bar { height: 4px; width: 220px; border-radius: 2px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
 .gen-bar i { display: block; height: 100%; background: var(--cat-ai); transition: width 0.4s; }
 @media (prefers-reduced-motion: reduce) { .gimg-wait { animation: none; } .gen-bar i { transition: none; } }
+.node .outimg { padding: 0 10px 4px; position: relative; } .node .outimg .outn { position: absolute; right: 16px; bottom: 10px; background: rgba(0,0,0,0.6); padding: 0 5px; border-radius: 5px; }

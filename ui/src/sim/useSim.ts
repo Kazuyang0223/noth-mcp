@@ -87,9 +87,19 @@ export const useSim = create<Sim>((set, get) => {
       const g = gen;
       set({ state: started(s, a.node) });
       call()
-        .catch((): Out => {
-          note(a.epoch, a.kind);
-          return { text: a.kind === "image" ? noImage : null };
+        .catch((err): Out => {
+          if (a.kind !== "image") {
+            note(a.epoch, a.kind);
+            return { text: null };
+          }
+          const why = err instanceof Error ? err.message : String(err);
+          if (why === "cancelled") return { text: null };
+          if (why === "no image model") {
+            note(a.epoch, a.kind);
+            return { text: noImage };
+          }
+          useStore.getState().toast(`${tNow("image.failed")} ${why}`, true);
+          return { text: tNow("image.failedText", { why }) };
         })
         .then((out) => {
           settle(a, out.text, out.att);

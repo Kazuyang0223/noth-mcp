@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { newNode } from "./kinds";
 import { categoryOf } from "./kinds";
-import { imageOptions } from "./imagecfg";
+import { imageBackends, imageOptions, sendCfg } from "./imagecfg";
 
 describe("Gen Image node", () => {
   it("a new node has the default settings and the usual ports", () => {
@@ -20,5 +20,16 @@ describe("Gen Image node", () => {
     expect(big.avoid).toBe(true);
     // unknown model (not installed): show everything rather than hide settings
     expect(imageOptions(undefined).qualities).toHaveLength(4);
+  });
+
+  it("a saved size the model cannot draw is sent as 1080p", () => {
+    const row = { max_px: 2_100_000, negative: false };
+    expect(sendCfg({ model: "m", ratio: "1:1", quality: "2k", count: 1, format: "png", negative: "x" }, row)).toMatchObject({ quality: "1080p", negative: undefined });
+    expect(sendCfg({ model: "m", ratio: "1:1", quality: "4k", count: 1, format: "png" }, row).quality).toBe("4k");
+  });
+
+  it("with LLMs installed, image models use the same GPU runtime", () => {
+    expect(imageBackends(["cuda", "vulkan"], "vulkan", true)).toEqual(["vulkan"]);
+    expect(imageBackends(["cuda", "vulkan"], "cpu", false)).toEqual(["cuda", "vulkan"]);
   });
 });

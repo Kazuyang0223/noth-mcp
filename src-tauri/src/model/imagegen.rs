@@ -51,6 +51,25 @@ pub(crate) fn spawn_sd(root: &Path, backend: Backend, id: &str) -> Result<Runnin
     launch(cmd, port, "/sdcpp/v1/capabilities")
 }
 
+/// Taken when an image job starts; it is cancelled once ■ Stop is pressed after that.
+#[derive(Clone, Copy)]
+pub struct ImageToken(u64);
+impl ImageToken {
+    pub fn cancelled(self, m: &Model) -> bool {
+        m.image_stops.load(Ordering::SeqCst) != self.0
+    }
+}
+
+impl Model {
+    pub fn image_token(&self) -> ImageToken {
+        ImageToken(self.image_stops.load(Ordering::SeqCst))
+    }
+    /// ■ Stop: cancel every image job already started or waiting.
+    pub fn cancel_images(&self) {
+        self.image_stops.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
 /// Progress while an image job runs: (image, count, step, steps).
 pub type OnImage<'a> = &'a dyn Fn(u32, u32, u32, u32);
 
@@ -82,8 +101,11 @@ impl Model {
             "webp" => "webp",
             _ => "png",
         };
-        self.image_cancel.store(false, Ordering::SeqCst);
+        let token = self.image_token();
         self.run(id, keep, |port| {
+            if token.cancelled(self) {
+                return Err("cancelled".into());
+            }
             let base = format!("http://127.0.0.1:{port}/sdcpp/v1");
             let sub: Value = match ureq::post(&format!("{base}/img_gen")).timeout(Duration::from_secs(30)).send_json(body) {
                 Ok(r) => r.into_json().map_err(|e| e.to_string())?,
@@ -96,7 +118,7 @@ impl Model {
             let job = sub["id"].as_str().ok_or("the image model gave no job id")?.to_string();
             let mut asked_cancel = false;
             let pngs = loop {
-                if self.image_cancel.load(Ordering::SeqCst) && !asked_cancel {
+                if token.cancelled(self) && !asked_cancel {
                     asked_cancel = true;
                     let _ = ureq::post(&format!("{base}/jobs/{job}/cancel")).timeout(Duration::from_secs(5)).call();
                 }
@@ -125,7 +147,7 @@ impl Model {
                     out.push(p);
                     continue;
                 }
-                if self.image_cancel.load(Ordering::SeqCst) {
+                if token.cancelled(self) {
                     return Err("cancelled".into());
                 }
                 on(i as u32 + 1, count, 0, 0);
@@ -140,6 +162,16 @@ impl Model {
             Ok(out)
         })
         .inspect(|_| tmp_trim(&root, 1 << 30))
+    }
+}
+
+/// What switching to `b` must download: the LLM runtime if missing, and the image runtime too when image models are installed.
+pub fn backend_job(root: &Path, b: Backend) -> super::install::Job {
+    let s = state::load(root);
+    super::install::Job {
+        runtime: (!state::runtime_ready(root, b)).then_some(b),
+        sd: (!s.images.is_empty() && !state::sd_runtime_ready(root, b)).then(|| super::install::sd_plan(root, b)),
+        ..super::install::Job::none()
     }
 }
 

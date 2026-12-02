@@ -74,7 +74,7 @@ export function showOutput(o: Shown) {
   if (!c.runId) return;
   const images = o.att?.filter((a) => a.kind === "image");
   useRunChat.setState({
-    bubbles: [...c.bubbles, { id: ++seq, from: "out", text: images?.length ? "" : show(o.value), node: o.node, ...(images?.length ? { images } : {}) }],
+    bubbles: [...c.bubbles, { id: ++seq, from: "out", text: show(o.value), node: o.node, ...(images?.length ? { images } : {}) }],
   });
 }
 useSim.getState().setOnOutput(showOutput);

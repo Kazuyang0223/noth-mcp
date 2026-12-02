@@ -5,6 +5,7 @@ import { api } from "../api";
 import type { Att } from "../model/llm";
 import { useStore, useT } from "../store";
 import { Icon } from "../ui/Icon";
+import { remember } from "./lru";
 
 const cache = new Map<string, string>();
 
@@ -18,7 +19,7 @@ export function useImageSrc(a: Att | undefined): string | undefined {
     let alive = true;
     api.readAttachment(a.path).then((r) => {
       if (!r.data_url) return;
-      cache.set(a.path!, r.data_url);
+      remember(cache, a.path!, r.data_url, 24);
       if (alive) setSrc(r.data_url);
     }).catch(() => undefined);
     return () => { alive = false; };

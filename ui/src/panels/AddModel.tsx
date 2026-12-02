@@ -4,6 +4,7 @@ import { api, type CatalogRow, type ImageRow } from "../api";
 import { addModelTab, useImage } from "../image";
 import { useLlm } from "../llm";
 import { backendChoices, type Backend, type Gpu } from "../llmPick";
+import { imageBackends } from "../model/imagecfg";
 import { useStore, useT } from "../store";
 import { Segmented } from "../ui/Switch";
 import { Modal } from "./Settings";
@@ -35,11 +36,16 @@ export function AddModel() {
 
   const ramN = Number(ram) || 0;
   const vramN = noGpu ? null : Number(vram) || 0;
-  const choices = backendChoices(vramN, gpus);
+  const llmBackend = useLlm((s) => s.backend);
+  const llmInstalled = useLlm((s) => s.installed.length > 0);
+  const all = backendChoices(vramN, gpus);
+  // Image models share the GPU runtime with the LLMs: with LLMs installed, keep theirs.
+  const locked = kind === "image" && llmInstalled;
+  const choices = kind === "image" ? imageBackends(all, llmBackend, llmInstalled) : all;
   useEffect(() => {
     // Default to the first choice (CUDA on NVIDIA) until the user picks one.
     setBackend((b) => (choices.length ? (chosen_ && choices.includes(b) ? b : choices[0]) : "cpu"));
-  }, [choices.join()]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [choices.join(), kind]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!ramN) { setRows([]); return; }
@@ -88,7 +94,7 @@ export function AddModel() {
         </div>
         {choices.length > 0 && (
           <div className="row">
-            <div className="grow">{t("llm.backend")}<small>{t(backend === "cuda" ? "llm.cudaHint" : "llm.vulkanHint")}</small></div>
+            <div className="grow">{t("llm.backend")}<small>{locked ? t("image.backendShared") : t(backend === "cuda" ? "llm.cudaHint" : "llm.vulkanHint")}</small></div>
             <Segmented<Backend> value={backend} onChange={(b) => { setChosen(true); setBackend(b); }}
               options={choices.map((c) => ({ v: c, label: c === "cuda" ? "CUDA" : "Vulkan" }))} />
           </div>

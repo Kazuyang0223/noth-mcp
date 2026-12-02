@@ -108,7 +108,7 @@ pub struct SdPlan {
 pub fn sd_plan(root: &Path, b: Backend) -> SdPlan {
     let mut pins = pins::sd_runtime(b);
     let llama = state::runtime_dir(root, Backend::Cuda);
-    let copy_from = (b == Backend::Cuda && CUDA_DLLS.iter().all(|f| llama.join(f).is_file())).then_some(llama);
+    let copy_from = (b == Backend::Cuda && state::runtime_ready(root, Backend::Cuda) && CUDA_DLLS.iter().all(|f| llama.join(f).is_file())).then_some(llama);
     if copy_from.is_some() {
         pins.retain(|p| p.url != pins::CUDART.url);
     }
@@ -189,8 +189,8 @@ pub fn run_job(root: &Path, job: &Job, progress: &mut dyn FnMut(u64, u64), stop:
                 fs::copy(src.join(f), dir.join(f)).map_err(|e| format!("could not copy {f}: {e}"))?;
             }
         }
-        if !dir.join(SD_SERVER_EXE).is_file() {
-            return Err("sd-server.exe was not in the download".into());
+        if !dir.join(SD_SERVER_EXE).is_file() || !dir.join(SD_CLI_EXE).is_file() {
+            return Err("sd-server.exe / sd-cli.exe were not in the download".into());
         }
         fs::write(dir.join(".ok"), "").map_err(|e| e.to_string())?;
     }

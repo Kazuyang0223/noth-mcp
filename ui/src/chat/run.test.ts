@@ -67,7 +67,14 @@ describe("run chat", () => {
     useRunChat.getState().open("n1");
     const img = { name: "1.png", kind: "image" as const, path: "C:/tmp/1.png" };
     showOutput({ node: "n2", value: "a cat", seq: 1, att: [img, { name: "x.txt", kind: "text" as const, text: "t" }] });
-    expect(useRunChat.getState().bubbles.at(-1)).toMatchObject({ from: "out", images: [img] });
+    expect(useRunChat.getState().bubbles.at(-1)).toMatchObject({ from: "out", images: [img], text: "a cat" });
+  });
+
+  it("a photo the user attached does not hide the answer that reaches Output", () => {
+    useRunChat.getState().open("n1");
+    const photo = { name: "me.png", kind: "image" as const, data_url: "data:image/png;base64,AA" };
+    showOutput({ node: "n2", value: "It is a dog.", seq: 1, att: [photo] });
+    expect(useRunChat.getState().bubbles.at(-1)).toMatchObject({ from: "out", text: "It is a dog." });
   });
 
   it("values shown by Output nodes become chat bubbles, in order", async () => {

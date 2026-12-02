@@ -250,5 +250,8 @@
   "image.saveAll": "全部保存",
   "image.saved": "已保存 {n} 张",
   "image.noModelText": "（未生成图像：没有图像模型）",
-  "image.passNote": "没有可用的图像模型，生成图像节点将传递说明而不是图像。"
+  "image.passNote": "没有可用的图像模型，生成图像节点将传递说明而不是图像。",
+  "image.failed": "生成图像失败：",
+  "image.failedText": "（未生成图像：{why}）",
+  "image.backendShared": "与 Local LLM 相同（可在 ⚙ 设置中更改）。"
 }
