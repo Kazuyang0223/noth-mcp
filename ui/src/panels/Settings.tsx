@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
+import { useModel } from "../aimodel";
 import { useStore, useT } from "../store";
 import { Segmented, Switch } from "../ui/Switch";
 import type { Lang } from "../i18n";
@@ -46,6 +47,7 @@ export function Settings() {
             options={[{ v: "en", label: "English" }, { v: "ja", label: "日本語" }, { v: "zh", label: "中文" }]} />
         </div>
       </div>
+      <ModelRow />
       <div className="group">
         <div className="row list-row click" style={{ borderRadius: 0 }} onClick={() => setPanel("mcp")}>
           <div className="grow">{t("settings.mcp")}<small>{t("settings.mcpHint")}</small></div>
@@ -53,6 +55,24 @@ export function Settings() {
         </div>
       </div>
     </Modal>
+  );
+}
+
+/** Remove the downloaded Decisions model (only shown when it is installed). */
+function ModelRow() {
+  const t = useT();
+  const m = useModel();
+  if (!m.installed) return null;
+  const remove = async () => {
+    if ((await useStore.getState().confirm(t("model.confirmRemove"))) === "yes") await m.remove();
+  };
+  return (
+    <div className="group">
+      <div className="row">
+        <div className="grow">Decisions model<small>{t("model.removeHint")}</small></div>
+        <button className="btn" onClick={remove}>{t("model.remove")}</button>
+      </div>
+    </div>
   );
 }
 

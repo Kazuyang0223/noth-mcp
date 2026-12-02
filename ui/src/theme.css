@@ -383,3 +383,28 @@ h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .bcase.all .blabel i { color: var(--muted); }
 .bpin.fixed { cursor: default; border-color: var(--muted); }
 .bpin.fixed:hover { background: var(--surface-2); }
+
+/* ---- Decisions model / Decisions AI ---- */
+.model-item { display: inline-flex; align-items: center; gap: 8px; padding-left: 10px; border-left: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.model-name { color: var(--text); font-weight: 600; letter-spacing: 0.01em; }
+.model-pct { font-variant-numeric: tabular-nums; color: var(--accent); min-width: 34px; text-align: right; }
+.btn.small { padding: 3px 10px; font-size: 12px; }
+.node.k-ai { min-width: 230px; }
+.node.k-ai .glyph { color: #d4ff3a; }
+.node .aimode { margin-left: auto; font-size: 10px; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line-2); color: var(--muted); flex: none; }
+.node .aiq {
+  margin: 4px 8px 2px; padding: 4px 7px; border-radius: 7px; background: var(--surface-2); font-size: 11px; color: var(--text);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px;
+}
+.node .aiq .muted { color: var(--muted); }
+.aibadge { display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 5px; background: rgba(255, 159, 46, 0.14); color: var(--ask); font-size: 10px; }
+.ai-en { margin-bottom: 8px; }
+.range { width: 100%; accent-color: #d4ff3a; }
+.hint.err { color: var(--err); margin-top: 6px; }
+.aibars { margin-top: 10px; display: grid; gap: 8px; }
+.aibar-top { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.aibar.on .aibar-top { color: var(--text); font-weight: 600; }
+.aibar-track { height: 5px; border-radius: 3px; background: var(--surface-2); overflow: hidden; margin-top: 3px; }
+.aibar-fill { height: 100%; background: var(--muted); border-radius: 3px; }
+.aibar.on .aibar-fill { background: #d4ff3a; }
+.aipick { font-size: 12px; color: #d4ff3a; font-weight: 600; }

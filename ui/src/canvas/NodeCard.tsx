@@ -4,12 +4,14 @@ import { addPort, patchNode, removeItems, useDoc } from "../model/doc";
 import { KINDS, isLogic } from "../model/kinds";
 import type { Port, Val, WNode } from "../model/types";
 import { useSim } from "../sim/useSim";
+import { useModel } from "../aimodel";
+import { removeAiOption } from "../model/ai";
 import { boardRows, D_ROW, WiringBoard } from "./DecisionBoard";
 import { useStore, useT } from "../store";
 
 export const GLYPH: Record<string, string> = {
   task: "▭", decision: "◇", and: "∧", or: "∨", not: "¬", xor: "⊕", nor: "⊽", nand: "⊼", xnor: "⊙",
-  gate: "⧖", emit: "◉", pulse: "⌁", memory: "◫", run: "▶", stop: "■", frame: "⬚",
+  gate: "⧖", emit: "◉", pulse: "⌁", memory: "◫", run: "▶", stop: "■", frame: "⬚", ai: "◈",
 };
 
 export type CardData = { n: WNode; touched: boolean };
@@ -22,6 +24,7 @@ const show = (v: Val) => (v === true ? "ON" : v === false ? "OFF" : String(v));
 function outLabel(n: WNode, p: Port, t: (k: string) => string): string {
   if (p.id === "else") return t("port.else");
   if (p.id === "done") return t("port.done");
+  if (n.kind === "ai") return p.name || p.id;
   if (n.kind === "decision") {
     const when = (n.rules ?? []).filter((r) => r.out === p.id).flatMap((r) => r.when).map(show);
     return when.length ? when.join(" / ") : p.name ?? t("port.out");
@@ -53,10 +56,17 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
   const small = n.kind !== "task" && n.kind !== "decision";
   const edit = useDoc((s) => s.edit);
   const openMenu = useStore((s) => s.openMenu);
+  const modelReady = useModel((s) => s.installed && s.on);
+  const modelInstalled = useModel((s) => s.installed);
 
   const portMenu = (e: React.MouseEvent, p: Port) => {
     e.preventDefault();
     e.stopPropagation();
+    // Decisions AI answers: yes/no are fixed; router options keep at least two.
+    if (n.kind === "ai" && p.type === "sig" && p.id !== "i1") {
+      if (n.ai?.mode === "choice") openMenu({ x: e.clientX, y: e.clientY, items: [{ label: t("port.remove"), onClick: () => edit((w) => removeAiOption(w, id, p.id)) }] });
+      return;
+    }
     openMenu({ x: e.clientX, y: e.clientY, items: [{ label: t("port.remove"), onClick: () => edit((w) => removeItems(w, [`${id}.${p.id}`])) }] });
   };
 
@@ -134,8 +144,9 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
     );
   }
 
+  const ai = n.kind === "ai";
   return (
-    <div className={cls} style={{ minHeight: HEAD + rows * ROW + 8 }}>
+    <div className={cls} style={{ minHeight: HEAD + rows * ROW + 8 + (ai ? 26 : 0) }}>
       <div className="head">
         <span className="glyph">{GLYPH[n.kind]}</span>
         <span className="title">{n.title || t(`kind.${n.kind}`)}</span>
@@ -145,6 +156,7 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
             {n.kind === "run" ? "▶" : "■"}
           </button>
         )}
+        {ai && <span className="aimode">{t(n.ai?.mode === "choice" ? "ai.router" : "ai.yesno")}</span>}
       </div>
       {Array.from({ length: rows }, (_, i) => (
         <div className="prow" key={i}>
@@ -152,9 +164,15 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
           <span className="pout">{outs[i] ? outLabel(n, outs[i], t) : ""}</span>
         </div>
       ))}
+      {ai && (
+        <div className="aiq" title={n.ai?.question}>
+          {!modelReady && <span className="aibadge">{t(modelInstalled ? "ai.modelOff" : "ai.noModel")}</span>}
+          {n.ai?.question || <span className="muted">{t("ai.noQuestion")}</span>}
+        </div>
+      )}
       {ins.map((p, i) => handle(p, "in", i))}
       {outs.map((p, i) => handle(p, "out", i))}
-      {(def.addIn || def.addOut) && (
+      {(def.addIn || def.addOut) && !ai && (
         <div className="adders nodrag">
           {def.addIn ? <button onClick={(e) => { e.stopPropagation(); edit((w) => addPort(w, id, "in")); }} title={t("port.addIn")}>＋ {t("port.in")}</button> : <span />}
           {def.addOut ? <button onClick={(e) => { e.stopPropagation(); edit((w) => addPort(w, id, "out")); }} title={t("port.addOut")}>{t("port.out")} ＋</button> : <span />}

@@ -14,6 +14,14 @@ export const api = {
     invoke<void>("wf_live", { path, untitled, dirty, selected, wf }),
   apply: (wf: Workflow, op: string, args: unknown) => invoke<{ wf: Workflow; result: unknown }>("wf_apply", { wf, op, args }),
   reply: (id: string, ok?: unknown, err?: string) => invoke<void>("wf_reply", { id, ok, err }),
+  modelStatus: () => invoke<{ installed: boolean; on: boolean; installing: { done: number; total: number } | null }>("model_status"),
+  modelInstall: () => invoke<void>("model_install"),
+  modelCancel: () => invoke<void>("model_cancel"),
+  modelRemove: () => invoke<void>("model_remove"),
+  modelSetOn: (on: boolean) => invoke<void>("model_set_on", { on }),
+  /** Probability of each option, in order (English only). */
+  modelDecide: (state: string, question: string, options: { name: string; means: string }[]) =>
+    invoke<number[]>("model_decide", { state, question, options }),
 };
 
 export interface AiRequest { id: string; op: string; args: unknown }

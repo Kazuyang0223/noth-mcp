@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { ReactFlowProvider } from "@xyflow/react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, onAiRequest, onFileChanged } from "./api";
+import { startModel } from "./aimodel";
 import { Canvas } from "./canvas/Canvas";
 import { boot, externalChange, leaveForClose, newFile, openFile, save, saveAs } from "./file";
 import { useDoc } from "./model/doc";
@@ -24,6 +25,7 @@ export function App() {
 
   useEffect(() => {
     bootOnce();
+    startModel();
     const unFile = onFileChanged((c) => externalChange(c.path, c.wf));
     const win = getCurrentWindow();
     const unClose = win.onCloseRequested(async (e) => {

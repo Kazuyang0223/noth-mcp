@@ -1,10 +1,38 @@
 import { useState } from "react";
+import { useModel } from "../aimodel";
 import { baseName, newFile, openFile, openPath, save, saveAs } from "../file";
 import { useDoc } from "../model/doc";
 import { SPEEDS, useSim } from "../sim/useSim";
 import { useStore, useT } from "../store";
 import { Menu, type MenuItem } from "./Menu";
 import { Segmented, Switch } from "./Switch";
+
+/** "Decisions model" next to Stop: Install → download % → ON/OFF switch. */
+function ModelItem() {
+  const t = useT();
+  const m = useModel();
+  const install = async () => {
+    if ((await useStore.getState().confirm(t("model.confirmInstall"))) === "yes") await m.install();
+  };
+  return (
+    <span className="model-item" title={t("model.hint")}>
+      <span className="model-name">Decisions model</span>
+      {m.progress ? (
+        <>
+          <span className="model-pct">{Math.floor((m.progress.done / Math.max(1, m.progress.total)) * 100)}%</span>
+          <button className="icon-btn" onClick={() => m.cancel()} title={t("model.cancel")}>✕</button>
+        </>
+      ) : m.installed ? (
+        <label className="label-row">
+          <Switch small on={m.on} onChange={(v) => m.setOn(v)} label="Decisions model" />
+          {m.on ? "ON" : "OFF"}
+        </label>
+      ) : (
+        <button className="btn small" onClick={install}>{t("model.install")}</button>
+      )}
+    </span>
+  );
+}
 
 export function TitleBar() {
   const t = useT();
@@ -42,6 +70,7 @@ export function TitleBar() {
       <span className="spacer" />
       <div className="simbar">
         <button className="icon-btn" title={t("sim.stopHint")} onClick={() => useSim.getState().reset(useDoc.getState().wf)}>■ {t("sim.stop")}</button>
+        <ModelItem />
         <Segmented value={String(speed)} onChange={(v) => useSim.getState().setSpeed(Number(v))}
           options={SPEEDS.map((s) => ({ v: String(s), label: `${s}×` }))} />
         <label className="label-row">
