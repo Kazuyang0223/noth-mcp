@@ -82,6 +82,14 @@ pub fn check(w: &Workflow) -> Vec<Issue> {
                     }
                 }
             }
+            Kind::Llm => {
+                if n.do_.trim().is_empty() {
+                    out.push(issue("warn", Some(n), format!("{name} has no instructions (\"do\" is empty)")));
+                }
+                if n.llm.as_ref().is_none_or(|c| c.model.trim().is_empty()) {
+                    out.push(issue("warn", Some(n), format!("{name} has no model chosen")));
+                }
+            }
             Kind::Ai => {
                 if n.ai.as_ref().is_none_or(|c| c.question.trim().is_empty()) {
                     out.push(issue("warn", Some(n), format!("{name} has no question")));
@@ -103,7 +111,7 @@ pub fn check(w: &Workflow) -> Vec<Issue> {
         }
         // Inputs a node needs in order to ever do anything.
         let needs: Vec<&str> = match n.kind {
-            Kind::Task | Kind::Decision | Kind::Ai => n.ins.iter().filter(|p| p.ty != PType::Bool).map(|p| p.id.as_str()).collect(),
+            Kind::Task | Kind::Decision | Kind::Ai | Kind::Llm => n.ins.iter().filter(|p| p.ty != PType::Bool).map(|p| p.id.as_str()).collect(),
             Kind::Run => vec![],
             _ => n.ins.iter().filter(|p| p.id != "on").map(|p| p.id.as_str()).collect(),
         };

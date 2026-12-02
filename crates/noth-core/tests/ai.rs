@@ -133,3 +133,48 @@ mod output_node {
         assert!(s.contains("show the received value to the user"), "{s}");
     }
 }
+
+mod llm_node {
+    use noth_core::check::check;
+    use noth_core::edit::{put, PutReq};
+    use noth_core::model::{Kind, Workflow};
+    use noth_core::steps::steps;
+    use noth_core::validate::parse;
+    use serde_json::json;
+
+    fn wf(v: serde_json::Value) -> Workflow {
+        let mut w = Workflow::empty("l");
+        put(&mut w, serde_json::from_value::<PutReq>(v).unwrap()).unwrap();
+        w
+    }
+
+    #[test]
+    fn llm_roundtrips_and_reads_as_task() {
+        let w = wf(json!({"nodes":[
+            {"ref":"s","kind":"run","title":"Start","files":["C:/docs/brief.pdf"]},
+            {"ref":"l","kind":"llm","title":"Summarise","do":"Summarise the text in 3 bullets","llm":{"model":"qwen3.5-9b","think":false},"after":["s"]}]}));
+        let back = parse(&serde_json::to_string(&w).unwrap()).unwrap();
+        assert_eq!(back, w);
+        let l = w.nodes.iter().find(|n| n.kind == Kind::Llm).unwrap();
+        assert_eq!(l.llm.as_ref().unwrap().model, "qwen3.5-9b");
+        assert!(l.out_port("done").is_some() && l.out_port("o1").is_some());
+        assert_eq!(w.nodes[0].files, vec!["C:/docs/brief.pdf".to_string()]);
+        let s = steps(&w);
+        assert!(s.contains("Summarise the text in 3 bullets"), "{s}");
+        assert!(s.contains("brief.pdf"), "{s}");
+    }
+
+    #[test]
+    fn check_llm_without_instruction_or_model() {
+        let w = wf(json!({"nodes":[{"ref":"s","kind":"run"},{"ref":"l","kind":"llm","after":["s"]}]}));
+        let issues = check(&w);
+        assert!(issues.iter().any(|i| i.msg.contains("no instructions")), "{issues:?}");
+        assert!(issues.iter().any(|i| i.msg.contains("no model")), "{issues:?}");
+    }
+
+    #[test]
+    fn files_only_on_run_nodes() {
+        let s = r#"{"noth":2,"name":"x","nodes":[{"id":"a","kind":"task","files":["a.txt"]}],"edges":[]}"#;
+        assert!(parse(s).is_err());
+    }
+}

@@ -102,6 +102,12 @@ pub fn validate(w: &Workflow) -> Result<()> {
             scalar(v, &format!("{} cases", n.id))?;
         }
         ai_rules(n)?;
+        if n.llm.is_some() != (n.kind == Kind::Llm) {
+            return Err(bad(format!("node {}: llm settings belong to llm nodes only (and llm nodes need them)", n.id)));
+        }
+        if !n.files.is_empty() && n.kind != Kind::Run {
+            return Err(bad(format!("node {}: only run nodes have files", n.id)));
+        }
     }
     let mut eids = HashSet::new();
     for e in &w.edges {
