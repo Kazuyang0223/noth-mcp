@@ -99,7 +99,7 @@ textarea, input[type="text"], input:not([type]) { user-select: text; }
 .react-flow__connectionline path { stroke: var(--accent); stroke-width: 2; }
 
 .node {
-  --c: var(--todo);
+  --c: #8a8496;
   width: max-content; min-width: 230px; max-width: 560px; padding: 0 0 6px; border-radius: var(--radius); background: var(--surface);
   border: 1.5px solid color-mix(in srgb, var(--c) 55%, transparent); color: var(--text); position: relative;
   transition: border-color 200ms, box-shadow 200ms, opacity 200ms;
@@ -120,7 +120,6 @@ textarea, input[type="text"], input:not([type]) { user-select: text; }
   height: 34px; display: flex; align-items: center; gap: 7px; padding: 0 10px;
   border-bottom: 1px solid var(--line); margin-bottom: 0;
 }
-.node .glyph { color: var(--c); width: 14px; text-align: center; flex: none; }
 .node .title { font-weight: 600; white-space: nowrap; flex: 1; overflow: hidden; text-overflow: ellipsis; }
 .node .id { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
 .node .prow { height: 22px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px; font-size: 11px; color: var(--muted); gap: 8px; }
@@ -135,8 +134,6 @@ textarea, input[type="text"], input:not([type]) { user-select: text; }
 }
 .node .adders button:hover { color: var(--accent); background: var(--surface-2); }
 .node.k-run, .node.k-stop { --c: var(--accent); }
-.node.k-run .glyph { color: var(--done); }
-.node.k-stop .glyph { color: var(--err); }
 .simbtn {
   border: 0; width: 26px; height: 22px; border-radius: 7px; cursor: pointer; font-size: 11px; color: #fff; flex: none;
 }
@@ -167,13 +164,12 @@ textarea, input[type="text"], input:not([type]) { user-select: text; }
   max-height: calc(100% - 28px); overflow: auto;
 }
 .pgroup { display: flex; flex-direction: column; gap: 4px; }
-.plabel { font-size: 10px; color: var(--muted); letter-spacing: 0.08em; text-transform: uppercase; padding: 0 2px; }
+.plabel { font-size: 11px; color: var(--muted); padding: 2px 6px 0; }
 .palette .item {
-  width: 112px; padding: 6px 9px; border-radius: 9px; background: var(--surface-2); border: 1px solid var(--line);
-  cursor: grab; display: flex; align-items: center; gap: 8px; font-size: 12px;
+  width: 124px; padding: 4px 8px 4px 4px; border-radius: 9px; background: transparent; border: 1px solid transparent;
+  cursor: grab; display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text);
 }
-.palette .item:hover { border-color: var(--accent); }
-.palette .glyph { color: var(--accent); width: 14px; text-align: center; }
+.palette .item:hover { background: rgba(255, 255, 255, 0.06); border-color: rgba(255, 255, 255, 0.08); }
 .ghost {
   position: fixed; pointer-events: none; z-index: 100; padding: 8px 12px; border-radius: 10px; background: var(--surface-2);
   border: 1.5px solid var(--accent); font-size: 12px; transform: translate(-50%, -50%); opacity: 0.9;
@@ -390,7 +386,6 @@ h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .model-pct { font-variant-numeric: tabular-nums; color: var(--accent); min-width: 34px; text-align: right; }
 .btn.small { padding: 3px 10px; font-size: 12px; }
 .node.k-ai { min-width: 230px; }
-.node.k-ai .glyph { color: #d4ff3a; }
 .node .aimode { margin-left: auto; font-size: 10px; padding: 1px 6px; border-radius: 6px; border: 1px solid var(--line-2); color: var(--muted); flex: none; }
 .node .aiq {
   margin: 4px 8px 2px; padding: 4px 7px; border-radius: 7px; background: var(--surface-2); font-size: 11px; color: var(--text);
@@ -411,7 +406,6 @@ h3 { margin: 0; font-size: 14px; font-weight: 600; }
 
 /* ---- Output node ---- */
 .node.k-output { min-width: 170px; }
-.node.k-output .glyph { color: var(--done); }
 .node .outval {
   margin: 4px 8px 2px; padding: 6px 8px; border-radius: 8px; background: var(--surface-2);
   display: flex; align-items: baseline; gap: 8px; max-width: 280px;
@@ -422,7 +416,6 @@ h3 { margin: 0; font-size: 14px; font-weight: 600; }
 
 /* ---- Local LLM ---- */
 .node.k-llm { min-width: 230px; }
-.node.k-llm .glyph { color: #7dd3fc; }
 .node .llm-model { display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 5px; background: color-mix(in srgb, var(--cat-ai) 14%, transparent); color: var(--cat-ai); font-size: 10px; }
 .input.num { width: 70px; text-align: right; }
 .models { display: grid; gap: 6px; max-height: 300px; overflow: auto; }
@@ -566,22 +559,18 @@ h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .nc-foot { padding: 4px 20px 14px; }
 .nc-foot .composer { max-width: 760px; margin: 0 auto; }
 
-/* ---- Node categories: a colored edge on the header and the glyph ---- */
-:root { --cat-flow: #9b6bff; --cat-logic: #4dd6ff; --cat-signal: #ffb547; --cat-ai: #ff7ab6; --cat-organize: #8d8899; }
+/* ---- Node categories: a tinted icon badge (no stripes) ---- */
+:root { --cat-flow: #a78bfa; --cat-logic: #5fd4f5; --cat-signal: #ffb547; --cat-ai: #ff7ab6; --cat-organize: #a19cad; }
 .cat-flow { --cat: var(--cat-flow); }
 .cat-logic { --cat: var(--cat-logic); }
 .cat-signal { --cat: var(--cat-signal); }
 .cat-ai { --cat: var(--cat-ai); }
 .cat-organize { --cat: var(--cat-organize); }
-.node[class*="cat-"] .head { box-shadow: inset 3px 0 0 var(--cat); border-top-left-radius: var(--radius);
-  background: linear-gradient(90deg, color-mix(in srgb, var(--cat) 13%, transparent), transparent 70%); }
-.node[class*="cat-"] .head .glyph { color: var(--cat); }
-.node.k-run .head .glyph { color: var(--done); }
-.node.k-stop .head .glyph { color: var(--err); }
-.palette .pgroup[class*="cat-"] .plabel { color: color-mix(in srgb, var(--cat) 75%, var(--muted)); }
-.palette .pgroup[class*="cat-"] .item { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--cat) 70%, transparent); }
-.palette .pgroup[class*="cat-"] .glyph { color: var(--cat); }
-.palette .pgroup[class*="cat-"] .item:hover { border-color: var(--cat); }
+.kicon { display: inline-grid; place-items: center; flex: none; border-radius: 6px; color: var(--cat);
+  background: color-mix(in srgb, var(--cat) 16%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--cat) 22%, transparent); }
+.kicon.k-run { color: #8ee06a; background: rgba(142, 224, 106, 0.14); box-shadow: inset 0 0 0 1px rgba(142, 224, 106, 0.22); }
+.kicon.k-stop { color: #ff6b7a; background: rgba(255, 107, 122, 0.14); box-shadow: inset 0 0 0 1px rgba(255, 107, 122, 0.22); }
+.ghost { display: inline-flex; align-items: center; gap: 8px; }
 
 /* replies */
 .md { user-select: text; word-break: break-word; }

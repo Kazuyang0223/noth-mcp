@@ -11,11 +11,7 @@ import { removeAiOption } from "../model/ai";
 import { boardRows, D_ROW, WiringBoard } from "./DecisionBoard";
 import { useStore, useT } from "../store";
 import { Icon } from "../ui/Icon";
-
-export const GLYPH: Record<string, string> = {
-  task: "▭", decision: "◇", and: "∧", or: "∨", not: "¬", xor: "⊕", nor: "⊽", nand: "⊼", xnor: "⊙",
-  gate: "⧖", emit: "◉", pulse: "⌁", memory: "◫", run: "▶", stop: "■", frame: "⬚", ai: "◈", output: "▣", llm: "✧",
-};
+import { KindIcon } from "../ui/KindIcon";
 
 export type CardData = { n: WNode; touched: boolean };
 export type CardNode = Node<CardData, "noth">;
@@ -113,7 +109,7 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
     return (
       <div className={cls} style={{ minHeight: boardTop + bodyRows * D_ROW + 30 }}>
         <div className="head">
-          <span className="glyph">{GLYPH[n.kind]}</span>
+          <KindIcon kind={n.kind} />
           <span className="title">{n.title || t(`kind.${n.kind}`)}</span>
           <span className="id">{id}</span>
         </div>
@@ -155,7 +151,7 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
   return (
     <div className={cls} style={{ minHeight: HEAD + rows * ROW + 8 + (ai || llmN ? 26 : 0) + (out ? 40 : 0) }}>
       <div className="head">
-        <span className="glyph">{GLYPH[n.kind]}</span>
+        <KindIcon kind={n.kind} />
         <span className="title">{n.title || t(`kind.${n.kind}`)}</span>
         <span className="id">{id}</span>
         {n.kind === "run" && (

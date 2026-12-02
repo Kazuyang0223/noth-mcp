@@ -7,7 +7,7 @@ import { useT } from "../store";
 import { useModel } from "../aimodel";
 import { useLlm } from "../llm";
 import { patchNode } from "../model/doc";
-import { GLYPH } from "./NodeCard";
+import { KindIcon } from "../ui/KindIcon";
 import { GROUPS } from "../model/kinds";
 
 type Item = Kind | "frame";
@@ -62,14 +62,14 @@ export function Palette() {
             {g.kinds.map((k) => (
               <div key={k} className={`item k-${k}`}
                 onPointerDown={(e) => { e.preventDefault(); setDrag({ k, x: e.clientX, y: e.clientY }); }}>
-                <span className="glyph">{GLYPH[k]}</span>
+                <KindIcon kind={k} size={20} />
                 {t(`kind.${k}`)}
               </div>
             ))}
           </div>
         ))}
       </div>
-      {drag && <div className="ghost" style={{ left: drag.x, top: drag.y }}>{GLYPH[drag.k]} {t(`kind.${drag.k}`)}</div>}
+      {drag && <div className="ghost" style={{ left: drag.x, top: drag.y }}><KindIcon kind={drag.k} size={20} /> {t(`kind.${drag.k}`)}</div>}
     </>
   );
 }
