@@ -2,6 +2,7 @@ mod commands;
 mod model;
 mod watcher;
 
+use std::sync::Arc;
 use tauri::Manager;
 
 pub fn run() {
@@ -9,6 +10,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(commands::Home(noth_core::file::home()))
+        .manage(model::server::Model::new(noth_core::file::home()))
         .setup(|app| {
             app.manage(watcher::FileWatch::start(app.handle().clone()));
             watcher::start_inbox(app.handle().clone(), noth_core::file::home());
@@ -25,13 +27,20 @@ pub fn run() {
             commands::wf_live,
             commands::wf_apply,
             commands::wf_reply,
+            model::model_status,
+            model::model_install,
+            model::model_cancel,
+            model::model_remove,
+            model::model_set_on,
+            model::model_decide,
         ])
         .build(tauri::generate_context!())
         .expect("error while running NOTH")
-        .run(|_, ev| {
-            // NOTH is closed: MCP goes back to working on files.
+        .run(|app, ev| {
             if let tauri::RunEvent::Exit = ev {
+                // NOTH is closed: MCP goes back to working on files, and the model process ends.
                 noth_core::live::clear_live(&noth_core::file::home());
+                app.state::<Arc<model::server::Model>>().stop();
             }
         });
 }
