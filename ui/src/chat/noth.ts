@@ -3,12 +3,13 @@
 import { create } from "zustand";
 import { api, type LlmReply, type OnDelta } from "../api";
 import { fileViews, visibleText, type FileView } from "./live";
+import { withQuote } from "./code";
 import type { Att, Msg, Part } from "../model/llm";
 import { useDoc } from "../model/doc";
 import type { Workflow } from "../model/types";
-import { useStore } from "../store";
+import { tNow, useStore } from "../store";
 
-export interface NMsg { id: number; role: "user" | "assistant"; text: string; reasoning?: string; files?: FileView[]; tools?: string[]; err?: boolean }
+export interface NMsg { id: number; role: "user" | "assistant"; text: string; /** the message this one replies to */ quote?: string; reasoning?: string; files?: FileView[]; tools?: string[]; err?: boolean }
 /** The answer being written right now. */
 export interface Live { reasoning: string; text: string; tools: string[] }
 
@@ -48,6 +49,8 @@ const SYSTEM =
   "A flow starts at run nodes; task nodes are work (\"do\"), decision nodes route values, llm nodes run a local model, output nodes show values. " +
   "Answer briefly in the user's language. Read the flow before changing it. Your edits are unsaved and the user can undo them with Ctrl+Z.";
 
+const ANSWER_NOW = "Now answer me in plain text: say briefly what you found or changed. Do not call tools.";
+
 /** The workflow without display-only fields. */
 function lean(wf: Workflow) {
   return {
@@ -86,6 +89,9 @@ interface NothChat {
   editFlow: boolean;
   busy: boolean;
   collapsed: boolean;
+  /** Replying to this message (shown above the input). */
+  reply: string | null;
+  setReply: (text: string | null) => void;
   set: (p: Partial<Pick<NothChat, "model" | "think" | "readFlow" | "editFlow" | "collapsed">>) => void;
   clear: () => void;
   send: (text: string, att: Att[]) => Promise<void>;
@@ -115,15 +121,20 @@ export const useNothChat = create<NothChat>((set, get) => ({
   editFlow: true,
   busy: false,
   collapsed: true,
+  reply: null,
+  setReply: (reply) => set({ reply }),
   set: (p) => set(p),
   clear: () => { history = []; set({ msgs: [] }); },
   send: async (text, att) => {
     const { model, think, readFlow, editFlow } = get();
     if (!model || get().busy) return;
-    set({ busy: true, live: { reasoning: "", text: "", tools: [] }, msgs: [...get().msgs, { id: ++seq, role: "user", text, files: fileViews(att) }] });
-    const vision = (await import("../llm")).useLlm.getState().catalog.find((c) => c.id === model)?.vision ?? false;
+    const quote = get().reply ?? undefined;
+    const said = withQuote(quote, text);
+    set({ busy: true, reply: null, live: { reasoning: "", text: "", tools: [] }, msgs: [...get().msgs, { id: ++seq, role: "user", text, files: fileViews(att), ...(quote ? { quote } : {}) }] });
+    const row = (await import("../llm")).useLlm.getState().catalog.find((c) => c.id === model);
+    const vision = row?.vision ?? false;
     const tools = [...(readFlow ? [READ] : []), ...(editFlow ? [EDIT, DEL] : [])];
-    const msgs: Msg[] = [{ role: "system", content: SYSTEM }, ...history, { role: "user", content: userContent(text, att, vision) }];
+    const msgs: Msg[] = [{ role: "system", content: SYSTEM }, ...history, { role: "user", content: userContent(said, att, vision) }];
     const used: string[] = [];
     let thoughts = "";
     let raw = "";
@@ -150,8 +161,15 @@ export const useNothChat = create<NothChat>((set, get) => ({
           msgs.push({ role: "tool", tool_call_id: c.id, content: JSON.stringify(out) });
         }
       }
+      // Some models stop after their tools (or after reasoning) without writing an answer: ask once more, plainly.
+      if (!reply.content.trim() && calls > 0) {
+        msgs.push({ role: "assistant", content: "" }, { role: "user", content: ANSWER_NOW });
+        raw = "";
+        reply = await deps.chat(model, msgs, false, [], false, on);
+      }
+      if (!reply.content.trim()) reply = { ...reply, content: tNow(used.some((u) => u !== "read_flow") ? "nchat.noAnswerEdited" : "nchat.noAnswer") };
       const turn: Msg[] = [
-        { role: "user", content: text + (att.length ? `\n(files: ${att.map((a) => a.name).join(", ")})` : "") },
+        { role: "user", content: said + (att.length ? `\n(files: ${att.map((a) => a.name).join(", ")})` : "") },
         { role: "assistant", content: reply.content },
       ];
       history = [...history, ...turn].slice(-20);

@@ -4,7 +4,7 @@ import { useNothChat } from "../chat/noth";
 import { modelName, useLlm } from "../llm";
 import { useStore, useT } from "../store";
 import { Icon } from "../ui/Icon";
-import { Composer, FileCards, Md, Thinking } from "./ChatParts";
+import { Composer, FileCards, Md, Quote, ReplyBtn, Thinking } from "./ChatParts";
 import { pickFiles } from "./RunChat";
 
 const H_KEY = "noth.chatHeight";
@@ -88,6 +88,8 @@ export function NothChat() {
           {!c.msgs.length && <div className="nc-empty">{t("nchat.empty")}</div>}
           {c.msgs.map((m) => (
             <div key={m.id} className={`nmsg ${m.role}${m.err ? " err" : ""}`}>
+              {m.text && !m.err && <ReplyBtn onClick={() => c.setReply(m.text)} />}
+              {m.quote && <Quote text={m.quote} />}
               {m.reasoning && <Thinking text={m.reasoning} live={false} label={t("nchat.reasoning")} />}
               {m.tools && <ToolRow tools={m.tools} />}
               {m.files && <FileCards files={m.files} />}
@@ -106,7 +108,7 @@ export function NothChat() {
       </div>
       <div className="nc-foot">
         <Composer placeholder={ready ? t("nchat.placeholder") : t("nchat.noModel")} disabled={!ready} busy={c.busy}
-          onPick={pickFiles} onSend={(x, a) => { void c.send(x, a); }} />
+          onPick={pickFiles} onSend={(x, a) => { void c.send(x, a); }} reply={c.reply} onCancelReply={() => c.setReply(null)} />
       </div>
     </div>
   );

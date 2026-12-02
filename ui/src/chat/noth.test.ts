@@ -118,4 +118,40 @@ describe("NOTH Chat", () => {
     expect(JSON.stringify(user.content)).toContain("BODY");
     expect(useNothChat.getState().msgs[0].files).toEqual([{ name: "a.txt", kind: "text" }]);
   });
+
+  it("an empty answer after tool calls asks once more for the answer (no tools, no reasoning)", async () => {
+    const thinks: unknown[] = [];
+    const { fn, reqs } = fakeChat([
+      () => ({ content: "", tool_calls: [{ id: "c1", name: "read_flow", arguments: "{}" }] }),
+      () => ({ content: "", reasoning: "I added it.", tool_calls: [] }),
+      () => ({ content: "Added a coding LLM node.", tool_calls: [] }),
+    ]);
+    const wrapped: ChatFn = (m, msgs, think, tools, keep, on) => { thinks.push(think); return fn(m, msgs, think, tools, keep, on); };
+    setNothDeps({ chat: wrapped, check: async () => [] });
+    await useNothChat.getState().send("make a coding LLM node", []);
+    expect(reqs).toHaveLength(3);
+    expect(reqs[2].tools).toEqual([]);
+    expect(thinks[2]).toBe(false);
+    expect(useNothChat.getState().msgs.at(-1)).toMatchObject({ role: "assistant", text: "Added a coding LLM node.", tools: ["read_flow"] });
+  });
+
+  it("when the model still writes nothing, a short note is shown instead of an empty message", async () => {
+    const { fn } = fakeChat([
+      () => ({ content: "", tool_calls: [{ id: "c1", name: "read_flow", arguments: "{}" }] }),
+      () => ({ content: "", tool_calls: [] }),
+    ]);
+    setNothDeps({ chat: fn, check: async () => [] });
+    await useNothChat.getState().send("hi", []);
+    expect(useNothChat.getState().msgs.at(-1)!.text.length).toBeGreaterThan(0);
+  });
+
+  it("a reply puts the quoted message before the question (for the model) and keeps the quote on the message", async () => {
+    const { fn, reqs } = fakeChat([() => ({ content: "Because.", tool_calls: [] })]);
+    setNothDeps({ chat: fn, check: async () => [] });
+    useNothChat.getState().setReply("Use a loop.");
+    await useNothChat.getState().send("Why?", []);
+    expect(reqs[0].messages.at(-1)!.content).toBe("> Use a loop.\n\nWhy?");
+    expect(useNothChat.getState().msgs.find((m) => m.role === "user")).toMatchObject({ text: "Why?", quote: "Use a loop." });
+    expect(useNothChat.getState().reply).toBeNull();
+  });
 });

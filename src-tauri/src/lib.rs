@@ -9,6 +9,7 @@ use tauri::Manager;
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_opener::init())
         .manage(commands::Home(noth_core::file::home()))
         .manage(model::server::Model::new(noth_core::file::home()))
@@ -55,6 +56,7 @@ pub fn run() {
             model::image_gen,
             model::image_cancel,
             model::save_file,
+            model::save_text,
             model::save_files,
         ])
         .build(tauri::generate_context!())

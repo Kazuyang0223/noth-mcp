@@ -26,6 +26,17 @@ describe("run chat", () => {
     useRunChat.getState().close();
   });
 
+  it("a reply sends the quoted message first and shows the quote on the bubble", async () => {
+    const spy = vi.spyOn(useSim.getState(), "fire");
+    useRunChat.getState().open("n1");
+    useRunChat.getState().setReply("It is 42.");
+    await useRunChat.getState().send("Why?", []);
+    expect(spy.mock.calls[0][2]!.text).toBe("> It is 42.\n\nWhy?");
+    expect(useRunChat.getState().bubbles[0]).toMatchObject({ text: "Why?", quote: "It is 42." });
+    expect(useRunChat.getState().reply).toBeNull();
+    spy.mockRestore();
+  });
+
   it("send fires the bound run node with the text, the node's files and the attachments", async () => {
     const spy = vi.spyOn(useSim.getState(), "fire");
     useRunChat.getState().open("n1");

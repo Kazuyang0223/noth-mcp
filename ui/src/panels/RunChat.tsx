@@ -7,7 +7,7 @@ import { useDoc } from "../model/doc";
 import type { Att } from "../model/llm";
 import { useStore, useT } from "../store";
 import { Icon } from "../ui/Icon";
-import { Composer, FileCards, Md, Thinking } from "./ChatParts";
+import { Composer, FileCards, Md, Quote, ReplyBtn, Thinking } from "./ChatParts";
 import { ImageGrid } from "./ImageGrid";
 import { clampWidth, loadWidth, RC_DEFAULT, saveWidth } from "./rcwidth";
 
@@ -32,6 +32,7 @@ export function RunChat() {
   const t = useT();
   const runId = useRunChat((s) => s.runId);
   const bubbles = useRunChat((s) => s.bubbles);
+  const reply = useRunChat((s) => s.reply);
   const run = useDoc((s) => s.wf.nodes.find((n) => n.id === runId));
   const list = useRef<HTMLDivElement>(null);
   const last = bubbles.at(-1);
@@ -93,6 +94,8 @@ export function RunChat() {
           </div>
         ) : (
           <div key={b.id} className={`bubble ${b.from}`}>
+            {b.text && <ReplyBtn onClick={() => useRunChat.getState().setReply(b.text)} />}
+            {b.quote && <Quote text={b.quote} />}
             {b.files && <FileCards files={b.files} />}
             {b.images && <ImageGrid images={b.images} />}
             {b.text && (b.from === "out" ? <div className="btext"><Md text={b.text} /></div> : <div className="btext">{b.text}</div>)}
@@ -100,7 +103,8 @@ export function RunChat() {
         ))}
       </div>
       <div className="rc-foot">
-        <Composer placeholder={t("chat.runPlaceholder")} onPick={pickFiles} onSend={(x, a) => { void useRunChat.getState().send(x, a); }} />
+        <Composer placeholder={t("chat.runPlaceholder")} onPick={pickFiles} onSend={(x, a) => { void useRunChat.getState().send(x, a); }}
+          reply={reply} onCancelReply={() => useRunChat.getState().setReply(null)} />
       </div>
     </aside>
   );

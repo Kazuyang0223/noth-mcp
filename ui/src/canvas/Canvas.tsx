@@ -118,6 +118,8 @@ export function Canvas() {
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if (typing(e.target)) return;
+      // Text selected in a chat or panel: Ctrl+C / Delete belong to that text, not to the nodes.
+      if ((window.getSelection()?.toString() ?? "") !== "") return;
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === "c") {
         const ns = useStore.getState().sel.nodes;

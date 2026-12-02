@@ -9,11 +9,14 @@ import { useSim } from "../sim/useSim";
 import type { Shown } from "../sim/engine";
 import { useStore } from "../store";
 import { fileViews, llmBus, type FileView } from "./live";
+import { withQuote } from "./code";
 
 export interface Bubble {
   id: number;
   from: "user" | "out" | "llm";
   text: string;
+  /** user: the message this one replies to */
+  quote?: string;
   files?: FileView[];
   node?: string;
   /** llm: the node's title, its reasoning so far, and whether it is still working */
@@ -29,6 +32,9 @@ export interface Bubble {
 interface RunChat {
   runId: string | null;
   bubbles: Bubble[];
+  /** Replying to this message (shown above the input). */
+  reply: string | null;
+  setReply: (text: string | null) => void;
   open: (runId: string) => void;
   close: () => void;
   /** Send a message (and files) into the bound Run node. */
@@ -58,13 +64,16 @@ export async function fireRun(runId: string, text?: string, extra: Att[] = []) {
 export const useRunChat = create<RunChat>((set, get) => ({
   runId: null,
   bubbles: [],
-  open: (runId) => set(get().runId === runId ? {} : { runId, bubbles: [] }),
-  close: () => set({ runId: null, bubbles: [] }),
+  reply: null,
+  setReply: (reply) => set({ reply }),
+  open: (runId) => set(get().runId === runId ? {} : { runId, bubbles: [], reply: null }),
+  close: () => set({ runId: null, bubbles: [], reply: null }),
   send: async (text, att) => {
     const runId = get().runId;
     if (!runId) return;
-    set({ bubbles: [...get().bubbles, { id: ++seq, from: "user", text, files: fileViews(att) }] });
-    await fireRun(runId, text, att);
+    const quote = get().reply ?? undefined;
+    set({ reply: null, bubbles: [...get().bubbles, { id: ++seq, from: "user", text, files: fileViews(att), ...(quote ? { quote } : {}) }] });
+    await fireRun(runId, withQuote(quote, text), att);
   },
 }));
 

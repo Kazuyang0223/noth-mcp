@@ -60,7 +60,7 @@ function Lightbox({ a, onClose }: { a: Att; onClose: () => void }) {
       {src && <img src={src} alt={a.name} onClick={(e) => e.stopPropagation()} />}
       <div className="lb-bar" onClick={(e) => e.stopPropagation()}>
         <span className="lb-name">{a.name}</span>
-        <button className="btn" onClick={() => download(a, a.name)}><Icon name="download" size={14} /> {t("image.download")}</button>
+        <button className="nc-icon" title={t("image.download")} aria-label={t("image.download")} onClick={() => download(a, a.name)}><Icon name="download" /></button>
         <button className="nc-icon" onClick={onClose} aria-label={t("detail.close")}><Icon name="close" /></button>
       </div>
     </div>

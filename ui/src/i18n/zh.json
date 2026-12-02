@@ -256,5 +256,15 @@
   "image.backendShared": "与 Local LLM 相同（可在 ⚙ 设置中更改）。",
   "sel.delete": "删除所选的 {n} 项",
   "dl.title": "正在下载",
-  "chat.resize": "拖动以调整宽度（双击恢复）"
+  "chat.resize": "拖动以调整宽度（双击恢复）",
+  "nchat.noAnswer": "（模型没有写出回答。请再问一次。）",
+  "nchat.noAnswerEdited": "（模型修改了流程但没有写出回答。修改已显示在画面上，Ctrl+Z 可撤销。）",
+  "edit.cut": "剪切",
+  "edit.copy": "复制",
+  "edit.paste": "粘贴",
+  "edit.selectAll": "全选",
+  "chat.reply": "回复",
+  "chat.cancelReply": "取消回复",
+  "code.view": "查看",
+  "code.lines": "{n} 行"
 }

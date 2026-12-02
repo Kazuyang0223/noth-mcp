@@ -256,5 +256,15 @@
   "image.backendShared": "Local LLM と同じものを使います（⚙設定で変更できます）。",
   "sel.delete": "選択した {n} 件を削除",
   "dl.title": "ダウンロード中",
-  "chat.resize": "ドラッグで幅を変更（ダブルクリックで元に戻す）"
+  "chat.resize": "ドラッグで幅を変更（ダブルクリックで元に戻す）",
+  "nchat.noAnswer": "（モデルが返事を書きませんでした。もう一度聞いてみてください）",
+  "nchat.noAnswerEdited": "（フローは変更しましたが、モデルが返事を書きませんでした。変更は画面に出ています。Ctrl+Z で元に戻せます）",
+  "edit.cut": "切り取り",
+  "edit.copy": "コピー",
+  "edit.paste": "貼り付け",
+  "edit.selectAll": "すべて選択",
+  "chat.reply": "返信",
+  "chat.cancelReply": "返信をやめる",
+  "code.view": "閲覧",
+  "code.lines": "{n} 行"
 }
