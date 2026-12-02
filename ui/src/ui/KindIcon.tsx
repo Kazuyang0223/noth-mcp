@@ -14,6 +14,7 @@ const PATHS: Record<Kind | "frame", { d: string; fill?: boolean; dash?: boolean 
   decision: { d: "M8 2.5v4.5 M8 7 4.5 10.5v3 M8 7l3.5 3.5v3" },
   output: { d: "M2.5 3.5h11v7.5h-11z M5.5 13.5h5" },
   ai: { d: "M8 2.2 13.8 8 8 13.8 2.2 8z M8 5.8v4.4 M5.8 8h4.4" },
+  image: { d: "M2.5 3.5h11v9h-11z M2.5 10.5l3-3 2.5 2.5 2-2 3.5 3.5 M10.5 6.2a0.9 0.9 0 1 0 0.01 0" },
   llm: { d: "M8 2.5l1.3 3.6 3.7 1.3-3.7 1.3L8 12.3l-1.3-3.6L3 7.4l3.7-1.3z M12.5 11v3 M11 12.5h3" },
   and: { d: `${AND(3)} M11.5 8h2` },
   or: { d: `${OR(3)} M11 8h2.5` },

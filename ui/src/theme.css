@@ -582,3 +582,16 @@ h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .md code { font: 12px/1.4 ui-monospace, "Cascadia Code", Consolas, monospace; background: rgba(255, 255, 255, 0.08); padding: 1px 5px; border-radius: 5px; }
 .md pre { font: 12px/1.55 ui-monospace, "Cascadia Code", Consolas, monospace; background: rgba(0, 0, 0, 0.35); border: 1px solid var(--line); padding: 10px 12px; border-radius: 10px; overflow: auto; white-space: pre; }
 .bubble .btext .md { white-space: normal; }
+
+/* Gen Image settings */
+.ratio-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.ratio { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 0 5px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 11px; cursor: pointer; }
+.ratio:hover { color: var(--text); border-color: var(--line-2); }
+.ratio.on { color: var(--text); border-color: color-mix(in srgb, var(--cat-ai) 60%, transparent); background: color-mix(in srgb, var(--cat-ai) 10%, transparent); }
+.ratio-shape { display: block; border: 1.5px solid currentColor; border-radius: 2px; }
+.stepper { display: inline-flex; align-items: center; gap: 8px; }
+.stepper-n { min-width: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+details.advanced { margin-top: 6px; }
+details.advanced > summary { cursor: pointer; color: var(--muted); font-size: 12px; padding: 4px 0; }
+.node .img-thumb { display: block; width: 100%; max-height: 120px; object-fit: cover; border-radius: 8px; margin-top: 6px; }
+.node .img-spec { display: inline-block; margin-right: 6px; color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }

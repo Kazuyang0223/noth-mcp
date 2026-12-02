@@ -1,7 +1,7 @@
 // Mirrors crates/noth-core/src/model.rs (the saved file format).
 export type Kind =
   | "task" | "decision" | "and" | "or" | "not" | "xor" | "nor" | "nand" | "xnor"
-  | "gate" | "emit" | "pulse" | "memory" | "run" | "stop" | "ai" | "output" | "llm";
+  | "gate" | "emit" | "pulse" | "memory" | "run" | "stop" | "ai" | "output" | "llm" | "image";
 export type PType = "sig" | "bool" | "any";
 export type EType = "sig" | "bool";
 export type Val = string | number | boolean;
@@ -14,6 +14,21 @@ export type AiMode = "truefalse" | "choice";
 export interface AiCfg { mode: AiMode; question: string; threshold?: number }
 /** LLM node: which installed model, and reasoning ON/OFF. */
 export interface LlmCfg { model: string; think?: boolean }
+/** Gen Image node settings (instructions are in `do`). */
+export interface ImageCfg {
+  model: string;
+  ratio: string;
+  quality: string;
+  count: number;
+  format: string;
+  jpeg_quality?: number;
+  seed?: number;
+  negative?: string;
+  use_ref?: boolean;
+  strength?: number;
+  steps?: number;
+  guidance?: number;
+}
 export interface Rule { when: Val[]; out: string; send?: Val }
 export interface WNode {
   id: string;
@@ -31,6 +46,8 @@ export interface WNode {
   ai?: AiCfg;
   /** llm: model and reasoning (instructions are in `do`) */
   llm?: LlmCfg;
+  /** image: Gen Image settings */
+  image?: ImageCfg;
   /** run: attached files (absolute paths) */
   files?: string[];
   pos?: XY;

@@ -6,6 +6,7 @@ import type { Port, Val, WNode } from "../model/types";
 import { useSim } from "../sim/useSim";
 import { useModel } from "../aimodel";
 import { modelName, useLlm } from "../llm";
+import { imageName, useImage } from "../image";
 import { fireRun, useRunChat } from "../chat/run";
 import { removeAiOption } from "../model/ai";
 import { boardRows, D_ROW, WiringBoard } from "./DecisionBoard";
@@ -59,6 +60,8 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
   const modelInstalled = useModel((s) => s.installed);
   const llmReady = useLlm((s) => s.on && s.installed.length > 0);
   const llmCat = useLlm((s) => s.catalog);
+  const imgReady = useImage((s) => s.on && s.installed.length > 0);
+  const imgCat = useImage((s) => s.catalog);
 
   const portMenu = (e: React.MouseEvent, p: Port) => {
     e.preventDefault();
@@ -148,8 +151,9 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
   const ai = n.kind === "ai";
   const out = n.kind === "output";
   const llmN = n.kind === "llm";
+  const imgN = n.kind === "image";
   return (
-    <div className={cls} style={{ minHeight: HEAD + rows * ROW + 8 + (ai || llmN ? 26 : 0) + (out ? 40 : 0) }}>
+    <div className={cls} style={{ minHeight: HEAD + rows * ROW + 8 + (ai || llmN || imgN ? 26 : 0) + (out ? 40 : 0) }}>
       <div className="head">
         <KindIcon kind={n.kind} />
         <span className="title">{n.title || t(`kind.${n.kind}`)}</span>
@@ -170,6 +174,14 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
           <span className="pout">{outs[i] ? outLabel(n, outs[i], t) : ""}</span>
         </div>
       ))}
+      {imgN && (
+        <div className="aiq" title={n.do}>
+          {!imgReady && <span className="aibadge">{t("image.notReady")}</span>}
+          <span className="llm-model">{n.image?.model ? imageName(imgCat, n.image.model) : t("llm.noModel")}</span>
+          <span className="img-spec">{n.image?.ratio} · {n.image?.quality === "4k" ? "4K" : n.image?.quality === "2k" ? "2K" : n.image?.quality}{(n.image?.count ?? 1) > 1 ? ` · ×${n.image?.count}` : ""}</span>
+          {n.do || <span className="muted">{t("llm.noInstruction")}</span>}
+        </div>
+      )}
       {llmN && (
         <div className="aiq" title={n.do}>
           {!llmReady && <span className="aibadge">{t("llm.notReady")}</span>}

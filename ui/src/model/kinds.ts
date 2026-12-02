@@ -1,5 +1,6 @@
 import defs from "../../../schema/kinds.json";
 import type { Kind, Port, PType, WNode, XY } from "./types";
+import { DEFAULT_IMAGE } from "./imagecfg";
 
 export interface KindDef { in: Port[]; out: Port[]; addIn: PType | null; addOut: PType | null; mode?: "all" | "match" }
 export const KINDS = defs as unknown as Record<Kind, KindDef>;
@@ -15,6 +16,7 @@ export function newNode(kind: Kind, id: string, pos: XY): WNode {
   if (d.mode) n.mode = d.mode;
   if (kind === "ai") n.ai = { mode: "truefalse", question: "", threshold: 0.8 };
   if (kind === "llm") n.llm = { model: "" };
+  if (kind === "image") n.image = { ...DEFAULT_IMAGE };
   return n;
 }
 
@@ -34,7 +36,7 @@ export function nextId(prefix: string, ids: Iterable<string>): string {
 export type Category = "flow" | "logic" | "signal" | "ai" | "organize";
 export const GROUPS: { key: Category; kinds: (Kind | "frame")[] }[] = [
   { key: "flow", kinds: ["run", "task", "decision", "output", "stop"] },
-  { key: "ai", kinds: ["ai", "llm"] },
+  { key: "ai", kinds: ["ai", "llm", "image"] },
   { key: "logic", kinds: ["and", "or", "not", "xor", "nor", "nand", "xnor"] },
   { key: "signal", kinds: ["gate", "pulse", "emit", "memory"] },
   { key: "organize", kinds: ["frame"] },

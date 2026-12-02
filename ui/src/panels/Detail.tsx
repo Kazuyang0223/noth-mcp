@@ -8,6 +8,7 @@ import { AiFields } from "./AiFields";
 import { pickFilePaths } from "./RunChat";
 import { useRunChat } from "../chat/run";
 import { LlmFields } from "./LlmFields";
+import { ImageFields } from "./ImageFields";
 
 /**
  * Edit-in-place field. Saves on blur (and Enter for single-line). While focused, outside updates
@@ -173,6 +174,7 @@ function NodeFields({ n }: { n: WNode }) {
 
       {n.kind === "ai" && <AiFields n={n} />}
       {n.kind === "llm" && <LlmFields n={n} />}
+      {n.kind === "image" && <ImageFields n={n} />}
 
       {n.kind === "emit" && (
         <Row label={t("detail.emitValue")}>
