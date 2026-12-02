@@ -13,6 +13,7 @@ import { FrameView, type FrameNode } from "./FrameView";
 import { NodeCard, type CardNode } from "./NodeCard";
 import { estimateSize, setMeasured } from "./size";
 import { Palette } from "./Palette";
+import { bulkTargets } from "./selection";
 
 const nodeTypes = { noth: NodeCard, frame: FrameView };
 type AnyNode = CardNode | FrameNode;
@@ -173,6 +174,14 @@ export function Canvas() {
     setSel({ nodes: ns.map((n) => n.id), edges: es.map((e) => e.id) });
   }, [setSel]);
 
+  /** Right-click on a box selection (or one of its items): delete everything in it. */
+  const bulkMenu = (e: { clientX: number; clientY: number }, clicked?: string) => {
+    const ids = bulkTargets(useStore.getState().sel, clicked);
+    if (!ids) return false;
+    openMenu({ x: e.clientX, y: e.clientY, items: [{ label: t("sel.delete", { n: ids.length }), onClick: () => edit((w) => removeItems(w, ids)) }] });
+    return true;
+  };
+
   const isValid = useCallback((c: Connection | FlowEdge) => {
     if (!c.sourceHandle || !c.targetHandle) return false;
     return canConnect(useDoc.getState().wf, [c.source, c.sourceHandle], [c.target, c.targetHandle]).ok;
@@ -223,8 +232,10 @@ export function Canvas() {
           }
           return refitFrames(out, estimateSize);
         })}
+        onSelectionContextMenu={(e) => { e.preventDefault(); bulkMenu(e); }}
         onNodeContextMenu={(e, n) => {
           e.preventDefault();
+          if (bulkMenu(e, n.id)) return;
           openMenu({ x: e.clientX, y: e.clientY, items: [{ label: t(n.type === "frame" ? "frame.delete" : "node.delete"), onClick: () => edit((w) => removeItems(w, [n.id])) }] });
         }}
         deleteKeyCode={null}

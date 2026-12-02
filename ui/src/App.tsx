@@ -17,6 +17,7 @@ import { useSim } from "./sim/useSim";
 import { tNow, useStore } from "./store";
 import { Confirm } from "./ui/Confirm";
 import { TitleBar } from "./ui/TitleBar";
+import { DownloadCard } from "./ui/DownloadCard";
 
 let booted: Promise<void> | null = null;
 /** Runs once even under StrictMode's double effects. */
@@ -123,6 +124,7 @@ export function App() {
         <Confirm />
         <div className="toasts">
           {toasts.map((x) => <div key={x.id} className={`toast${x.err ? " err" : ""}`}>{x.text}</div>)}
+          <DownloadCard />
         </div>
       </div>
     </ReactFlowProvider>

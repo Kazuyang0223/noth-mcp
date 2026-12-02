@@ -6,6 +6,7 @@ import { useLlm } from "../llm";
 import { backendChoices, type Backend, type Gpu } from "../llmPick";
 import { imageBackends } from "../model/imagecfg";
 import { useStore, useT } from "../store";
+import { NumInput } from "../ui/NumInput";
 import { Segmented } from "../ui/Switch";
 import { Modal } from "./Settings";
 
@@ -84,11 +85,11 @@ export function AddModel() {
       <div className="group">
         <div className="row">
           <div className="grow">{t("llm.ram")}</div>
-          <input className="input num" type="number" min={1} value={ram} onChange={(e) => setRam(e.target.value)} /> GB
+          <NumInput min={1} value={ram} onValue={setRam} label={t("llm.ram")} /> GB
         </div>
         <div className="row">
           <div className="grow">{t("llm.vram")}<small>{gpus.map((g) => g.name).join(", ") || t("llm.noGpuFound")}</small></div>
-          {!noGpu && <><input className="input num" type="number" min={1} value={vram} onChange={(e) => setVram(e.target.value)} /> GB</>}
+          {!noGpu && <><NumInput min={1} value={vram} onValue={setVram} label={t("llm.vram")} /> GB</>}
           <Segmented<"gpu" | "none"> value={noGpu ? "none" : "gpu"} onChange={(v) => setNoGpu(v === "none")}
             options={[{ v: "gpu", label: t("llm.hasGpu") }, { v: "none", label: t("llm.noGpu") }]} />
         </div>

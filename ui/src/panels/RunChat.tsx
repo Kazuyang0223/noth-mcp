@@ -1,5 +1,5 @@
 // The run chat on the right: send text + files into a Run node; LLM nodes' reasoning and Output nodes answer here.
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { api } from "../api";
 import { fireRun, useRunChat } from "../chat/run";
@@ -9,6 +9,7 @@ import { useStore, useT } from "../store";
 import { Icon } from "../ui/Icon";
 import { Composer, FileCards, Md, Thinking } from "./ChatParts";
 import { ImageGrid } from "./ImageGrid";
+import { clampWidth, loadWidth, RC_DEFAULT, saveWidth } from "./rcwidth";
 
 /** Ask for files; returns their paths. */
 export async function pickFilePaths(): Promise<string[]> {
@@ -36,10 +37,40 @@ export function RunChat() {
   const last = bubbles.at(-1);
   useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }); }, [bubbles.length, last?.reasoning, last?.progress?.image]);
   useEffect(() => { if (runId && !run) useRunChat.getState().close(); }, [runId, run]);
+  const [width, setWidth] = useState(() => clampWidth(loadWidth(), window.innerWidth));
+  const open = !!(runId && run);
+  // Toasts and the download card move left of the open chat.
+  useEffect(() => {
+    const root = document.documentElement.style;
+    if (open) root.setProperty("--rc-w", `${width}px`);
+    else root.removeProperty("--rc-w");
+    return () => { root.removeProperty("--rc-w"); };
+  }, [open, width]);
+  useEffect(() => {
+    const fit = () => setWidth((w) => clampWidth(w, window.innerWidth));
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, []);
+  /** Drag the left edge to make the chat wider or narrower. */
+  const drag = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const el = e.currentTarget;
+    el.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, w0 = width;
+    let w = w0;
+    const move = (m: PointerEvent) => { w = clampWidth(w0 + (x0 - m.clientX), window.innerWidth); setWidth(w); };
+    const up = () => { el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); saveWidth(w); };
+    el.addEventListener("pointermove", move);
+    el.addEventListener("pointerup", up);
+    el.addEventListener("pointercancel", up);
+  };
   if (!runId || !run) return null;
 
   return (
-    <aside className="runchat" onKeyDown={(e) => { if (!(e.ctrlKey || e.metaKey)) e.stopPropagation(); }}>
+    <aside className="runchat" style={{ width }} onKeyDown={(e) => { if (!(e.ctrlKey || e.metaKey)) e.stopPropagation(); }}>
+      <div className="rc-resize" role="separator" aria-orientation="vertical" title={t("chat.resize")} onPointerDown={drag}
+        onDoubleClick={() => { setWidth(clampWidth(RC_DEFAULT, window.innerWidth)); saveWidth(RC_DEFAULT); }} />
       <header>
         <span className="rc-title">{run.title || t("kind.run")}</span>
         <span className="badge">{run.id}</span>

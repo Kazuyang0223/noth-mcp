@@ -2519,7 +2519,7 @@ dependencies = [
 
 [[package]]
 name = "noth"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "base64 0.22.1",
  "noth-core",
@@ -2539,7 +2539,7 @@ dependencies = [
 
 [[package]]
 name = "noth-core"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -2549,7 +2549,7 @@ dependencies = [
 
 [[package]]
 name = "noth-mcp"
-version = "1.1.0"
+version = "1.1.1"
 dependencies = [
  "noth-core",
  "serde",

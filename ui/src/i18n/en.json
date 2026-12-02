@@ -253,5 +253,8 @@
   "image.passNote": "No image model is available, so Gen Image nodes pass a note on instead of images.",
   "image.failed": "Gen Image failed:",
   "image.failedText": "(image not generated: {why})",
-  "image.backendShared": "Same as your Local LLMs (change it in ⚙ Settings)."
+  "image.backendShared": "Same as your Local LLMs (change it in ⚙ Settings).",
+  "sel.delete": "Delete {n} selected",
+  "dl.title": "Downloading",
+  "chat.resize": "Drag to resize (double-click: reset)"
 }

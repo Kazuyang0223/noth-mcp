@@ -253,5 +253,8 @@
   "image.passNote": "没有可用的图像模型，生成图像节点将传递说明而不是图像。",
   "image.failed": "生成图像失败：",
   "image.failedText": "（未生成图像：{why}）",
-  "image.backendShared": "与 Local LLM 相同（可在 ⚙ 设置中更改）。"
+  "image.backendShared": "与 Local LLM 相同（可在 ⚙ 设置中更改）。",
+  "sel.delete": "删除所选的 {n} 项",
+  "dl.title": "正在下载",
+  "chat.resize": "拖动以调整宽度（双击恢复）"
 }

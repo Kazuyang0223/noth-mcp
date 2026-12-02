@@ -214,11 +214,16 @@ pub struct LlmStatus {
     installing: Option<Progress>,
 }
 
+/// A download job for a Local LLM (not the Decisions model, not a Gen Image model).
+pub(crate) fn is_llm_job(what: &str) -> bool {
+    what != "decisions" && !what.starts_with("image:")
+}
+
 #[tauri::command]
 pub fn llm_status(m: State<'_, Arc<Model>>) -> LlmStatus {
     let root = m.root();
     let s = state::load(&root);
-    let what = m.installing.lock().unwrap().as_ref().map(|i| i.what.clone()).filter(|w| w != "decisions");
+    let what = m.installing.lock().unwrap().as_ref().map(|i| i.what.clone()).filter(|w| is_llm_job(w));
     LlmStatus {
         on: s.llm_on,
         installed: s.installed.iter().filter(|id| state::model_ready(&root, id)).cloned().collect(),

@@ -4,6 +4,7 @@ import { DEFAULT_IMAGE, FORMATS, imageOptions, RATIOS } from "../model/imagecfg"
 import { patchNode, useDoc } from "../model/doc";
 import type { ImageCfg, WNode } from "../model/types";
 import { useStore, useT } from "../store";
+import { NumInput } from "../ui/NumInput";
 import { Segmented, Switch } from "../ui/Switch";
 import { Field, Row } from "./Detail";
 
@@ -84,7 +85,7 @@ export function ImageFields({ n }: { n: WNode }) {
       <Row label={t("image.seed")}>
         <Segmented<"random" | "fixed"> value={fixed ? "fixed" : "random"} onChange={(v) => set({ seed: v === "fixed" ? Math.floor(Math.random() * 1_000_000) : undefined })}
           options={[{ v: "random", label: t("image.seedRandom") }, { v: "fixed", label: t("image.seedFixed") }]} />
-        {fixed && <input className="input num" type="number" min={0} value={c.seed} onChange={(e) => set({ seed: Math.max(0, Math.floor(Number(e.target.value) || 0)) })} style={{ marginTop: 6 }} />}
+        {fixed && <NumInput min={0} value={c.seed} onValue={(v) => set({ seed: Math.max(0, Math.floor(Number(v) || 0)) })} label={t("image.seed")} style={{ marginTop: 6 }} />}
       </Row>
       {opts.avoid && (
         <Row label={t("image.avoid")}>
@@ -107,12 +108,12 @@ export function ImageFields({ n }: { n: WNode }) {
       <details className="advanced">
         <summary>{t("image.advanced")}</summary>
         <Row label={t("image.steps")}>
-          <input className="input num" type="number" min={1} max={100} placeholder={t("image.auto")} value={c.steps ?? ""}
-            onChange={(e) => set({ steps: e.target.value ? Math.min(100, Math.max(1, Math.floor(Number(e.target.value)))) : undefined })} />
+          <NumInput min={1} max={100} placeholder={t("image.auto")} value={c.steps} label={t("image.steps")}
+            onValue={(v) => set({ steps: v ? Math.min(100, Math.max(1, Math.floor(Number(v)))) : undefined })} />
         </Row>
         <Row label={t("image.guidance")}>
-          <input className="input num" type="number" min={0} max={20} step={0.5} placeholder={t("image.auto")} value={c.guidance ?? ""}
-            onChange={(e) => set({ guidance: e.target.value ? Math.min(20, Math.max(0, Number(e.target.value))) : undefined })} />
+          <NumInput min={0} max={20} step={0.5} placeholder={t("image.auto")} value={c.guidance} label={t("image.guidance")}
+            onValue={(v) => set({ guidance: v ? Math.min(20, Math.max(0, Number(v))) : undefined })} />
           <div className="hint">{t("image.autoHint")}</div>
         </Row>
       </details>

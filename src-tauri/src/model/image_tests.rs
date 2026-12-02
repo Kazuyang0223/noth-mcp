@@ -108,3 +108,11 @@ fn entries_are_pinned() {
         assert!(e.download_bytes() > 4_000_000_000);
     }
 }
+
+#[test]
+fn llm_downloads_exclude_decisions_and_images() {
+    assert!(super::is_llm_job("qwen3-8b"));
+    assert!(!super::is_llm_job("decisions"));
+    assert!(!super::is_llm_job("image:flux2-klein-4b"));
+    assert!(!super::is_llm_job("image:upscaler"));
+}

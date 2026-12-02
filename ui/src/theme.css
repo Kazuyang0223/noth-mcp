@@ -270,7 +270,7 @@ h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .menu button:hover { background: var(--accent); color: #fff; }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 2px; }
 
-.toasts { position: fixed; bottom: 18px; right: 18px; z-index: 70; display: flex; flex-direction: column; gap: 8px; }
+.toasts { position: fixed; bottom: 18px; right: calc(62px + var(--rc-w, 0px)); z-index: 70; display: flex; flex-direction: column; gap: 8px; }
 .toast {
   padding: 9px 14px; border-radius: 10px; background: rgba(21, 18, 28, 0.96); border: 1px solid var(--line-2); max-width: 380px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); animation: rise2 160ms ease-out;
@@ -417,7 +417,16 @@ h3 { margin: 0; font-size: 14px; font-weight: 600; }
 /* ---- Local LLM ---- */
 .node.k-llm { min-width: 230px; }
 .node .llm-model { display: inline-block; margin-right: 6px; padding: 0 5px; border-radius: 5px; background: color-mix(in srgb, var(--cat-ai) 14%, transparent); color: var(--cat-ai); font-size: 10px; }
-.input.num { width: 70px; text-align: right; }
+.input.num { width: 64px; text-align: right; -moz-appearance: textfield; appearance: textfield; }
+.input.num::-webkit-inner-spin-button, .input.num::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+/* Number box: up/down buttons on the left, joined to the box. */
+.numin { display: inline-flex; align-items: stretch; vertical-align: middle; }
+.numin .input.num { border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.num-steps { display: flex; flex-direction: column; width: 22px; border: 1px solid var(--line); border-right: 0; border-radius: 8px 0 0 8px; overflow: hidden; background: var(--surface-2); }
+.num-steps button { flex: 1; display: grid; place-items: center; border: 0; padding: 0; background: transparent; color: var(--muted); cursor: pointer; }
+.num-steps button + button { border-top: 1px solid var(--line); }
+.num-steps button:hover { background: rgba(255, 255, 255, 0.08); color: var(--text); }
+.num-steps button:active { background: var(--accent-fill); color: #fff; }
 .models { display: grid; gap: 6px; max-height: 300px; overflow: auto; }
 .model-row {
   display: grid; grid-template-columns: 1.4fr 1.2fr 0.9fr 0.9fr 1.1fr; align-items: center; gap: 8px; text-align: left;
@@ -619,3 +628,21 @@ details.advanced > summary { cursor: pointer; color: var(--muted); font-size: 12
 .gen-bar i { display: block; height: 100%; background: var(--cat-ai); transition: width 0.4s; }
 @media (prefers-reduced-motion: reduce) { .gimg-wait { animation: none; } .gen-bar i { transition: none; } }
 .node .outimg { padding: 0 10px 4px; position: relative; } .node .outimg .outn { position: absolute; right: 16px; bottom: 10px; background: rgba(0,0,0,0.6); padding: 0 5px; border-radius: 5px; }
+
+/* ---- Run chat: drag the left edge ---- */
+.rc-resize { position: absolute; left: -4px; top: 0; bottom: 0; width: 8px; cursor: ew-resize; z-index: 2; touch-action: none; }
+.rc-resize::after { content: ""; position: absolute; left: 3px; top: 0; bottom: 0; width: 2px; background: transparent; transition: background 0.15s; }
+.rc-resize:hover::after, .rc-resize:active::after { background: var(--accent); }
+
+/* ---- Download card (bottom right) ---- */
+.dlcard { display: flex; align-items: center; gap: 12px; width: 300px; padding: 11px 10px 11px 14px; border-radius: 12px;
+  background: rgba(21, 18, 28, 0.96); border: 1px solid var(--line-2); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); animation: rise2 160ms ease-out; }
+.dlcard > .ico { color: var(--accent); flex: none; }
+.dl-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.dl-top { display: flex; align-items: baseline; gap: 8px; }
+.dl-name { flex: 1; font-weight: 600; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl-pct { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13px; }
+.dl-bar { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.dl-bar i { display: block; height: 100%; background: var(--accent-fill); transition: width 0.25s; }
+.dlcard small { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: reduce) { .dlcard, .dl-bar i { animation: none; transition: none; } }

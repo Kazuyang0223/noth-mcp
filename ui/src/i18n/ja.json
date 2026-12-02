@@ -253,5 +253,8 @@
   "image.passNote": "画像モデルが使えないため、画像生成ノードは画像の代わりにメモを渡します。",
   "image.failed": "画像生成に失敗しました：",
   "image.failedText": "（画像は作られませんでした：{why}）",
-  "image.backendShared": "Local LLM と同じものを使います（⚙設定で変更できます）。"
+  "image.backendShared": "Local LLM と同じものを使います（⚙設定で変更できます）。",
+  "sel.delete": "選択した {n} 件を削除",
+  "dl.title": "ダウンロード中",
+  "chat.resize": "ドラッグで幅を変更（ダブルクリックで元に戻す）"
 }

@@ -5,6 +5,7 @@ import type { WEdge, XY } from "../model/types";
 import { useSim } from "../sim/useSim";
 import { useStore, useT } from "../store";
 import { edgePath, insertIndex } from "./path";
+import { bulkTargets } from "./selection";
 
 export const SIG = "#9b6bff";
 export const BOOL = "#4dd6ff";
@@ -37,7 +38,9 @@ export const EdgeView = memo(function EdgeView({ id, sourceX, sourceY, targetX, 
 
   const menu = (x: number, y: number) => {
     const edit = useDoc.getState().edit;
+    const bulk = bulkTargets(useStore.getState().sel, id);
     useStore.getState().openMenu({ x, y, items: [
+      ...(bulk ? [{ label: t("sel.delete", { n: bulk.length }), onClick: () => edit((w) => removeItems(w, bulk)) }] : []),
       { label: t("edge.delete"), onClick: () => edit((w) => removeItems(w, [id])) },
       ...(e.via?.length ? [{ label: t("edge.straighten"), onClick: () => edit((w) => patchEdge(w, id, { via: undefined })) }] : []),
       "sep",
