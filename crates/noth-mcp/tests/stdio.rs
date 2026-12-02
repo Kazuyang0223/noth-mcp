@@ -137,3 +137,45 @@ fn frames_via_put_and_get() {
     let (_, s) = m.call("get", json!({"as":"steps"}));
     assert!(s["steps"].as_str().unwrap().contains("Frontend"));
 }
+
+#[test]
+fn reads_the_screen_and_sends_edits_to_it() {
+    use noth_core::edit::{put, PutReq};
+    use noth_core::live::{take_requests, write_live, write_reply, Live};
+    use noth_core::model::Workflow;
+    let d = tempfile::tempdir().unwrap();
+    let home = d.path().to_path_buf();
+    // The "app" shows an unsaved workflow with one selected node; nothing of it is on disk.
+    let mut shown = Workflow::empty("screen");
+    let r: PutReq = serde_json::from_value(json!({"nodes":[{"ref":"s","kind":"run"},{"ref":"a","title":"Unsaved task","after":["s"]}]})).unwrap();
+    put(&mut shown, r).unwrap();
+    write_live(&home, &Live::now(home.join("flow.json").to_string_lossy().into_owned(), false, true, vec!["n2".into()], shown.clone())).unwrap();
+    // The "app" answers edit requests by applying them to what it shows.
+    let h = home.clone();
+    let app = std::thread::spawn(move || {
+        for _ in 0..300 {
+            for req in take_requests(&h) {
+                let p: PutReq = serde_json::from_value(req.args.clone()).unwrap();
+                let ids = put(&mut shown, p).map(|ids| json!({ "ids": ids })).map_err(|e| e.to_string());
+                write_reply(&h, &req.id, ids).unwrap();
+                return shown;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        panic!("no request");
+    });
+    let mut m = Mcp::start(&home);
+    init(&mut m);
+    let (_, g) = m.call("get", json!({}));
+    assert_eq!(g["nodes"][1]["title"], "Unsaved task");
+    assert_eq!(g["screen"]["unsaved"], true);
+    assert_eq!(g["screen"]["selected"][0], "n2");
+    let (_, c) = m.call("get", json!({"as":"check"}));
+    assert_eq!(c["source"], "screen");
+    assert!(c["issues"].as_array().unwrap().iter().any(|i| i["msg"].as_str().unwrap().contains("no instructions")));
+    let (e, v) = m.call("put", json!({"nodes":[{"id":"n2","do":"Fix it"}]}));
+    assert!(!e, "{v}");
+    let shown = app.join().unwrap();
+    assert_eq!(shown.node("n2").unwrap().do_, "Fix it");
+    assert!(!home.join("flow.json").exists(), "the edit went to the screen, not the file");
+}
