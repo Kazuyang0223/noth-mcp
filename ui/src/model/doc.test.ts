@@ -136,3 +136,27 @@ describe("decision wiring", () => {
     expect(m.caseList(w.nodes[0])).toEqual(["A"]);
   });
 });
+
+describe("task wiring (match mode)", () => {
+  it("wires result values to outputs through each output's when list", async () => {
+    const m = await import("./doc");
+    let w = m.addNode({ noth: 2, name: "t", nodes: [], edges: [] }, "task", [0, 0]);
+    w = m.addPort(w, "n1", "out"); // o2
+    w = m.taskAddCase(w, "n1", "ok");
+    w = m.taskAddCase(w, "n1", "fail");
+    w = m.taskWire(w, "n1", "ok", "o1");
+    w = m.taskWire(w, "n1", "fail", "o2");
+    w = m.taskWire(w, "n1", "ok", "o2");
+    const out = (id: string) => w.nodes[0].out!.find((p) => p.id === id)!;
+    expect(out("o1").when).toEqual(["ok"]);
+    expect(out("o2").when).toEqual(["fail", "ok"]);
+    expect(m.taskCaseList(w.nodes[0])).toEqual(["ok", "fail"]);
+    w = m.taskUnwire(w, "n1", "ok", "o2");
+    expect(out("o2").when).toEqual(["fail"]);
+    w = m.taskRenameCase(w, "n1", "fail", "error");
+    expect(out("o2").when).toEqual(["error"]);
+    w = m.taskRemoveCase(w, "n1", "error");
+    expect(out("o2").when ?? []).toEqual([]);
+    expect(m.taskCaseList(w.nodes[0])).toEqual(["ok"]);
+  });
+});

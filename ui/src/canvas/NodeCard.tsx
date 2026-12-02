@@ -1,11 +1,10 @@
 import { memo } from "react";
 import { Handle, Position, type Node, type NodeProps } from "@xyflow/react";
-import { addPort, removeItems, useDoc } from "../model/doc";
+import { addPort, patchNode, removeItems, useDoc } from "../model/doc";
 import { KINDS, isLogic } from "../model/kinds";
 import type { Port, Val, WNode } from "../model/types";
 import { useSim } from "../sim/useSim";
-import { boardRows, D_ROW, DecisionBoard } from "./DecisionBoard";
-import { TaskBoard, taskRows } from "./TaskBoard";
+import { boardRows, D_ROW, WiringBoard } from "./DecisionBoard";
 import { useStore, useT } from "../store";
 
 export const GLYPH: Record<string, string> = {
@@ -81,7 +80,7 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
     else useSim.getState().reset(wf);
   };
 
-  // Task / decision: a control row on top (enable ← | → done), then the inside diagram.
+  // Task / decision: a control row on top (enable ← | → done), one row per input, then the wiring board.
   // Every handle's y comes from the same row constants as the rows it sits next to.
   const boxed = n.kind === "task" || n.kind === "decision";
   const ctlIns = ins.filter((p) => p.id === "en");
@@ -89,8 +88,10 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
   const sigIns = ins.filter((p) => p.id !== "en");
   const sigOuts = outs.filter((p) => p.id !== "done");
   const ctlRows = ctlIns.length || ctlOuts.length ? 1 : 0;
-  const boardTop = HEAD + ctlRows * ROW + (n.kind === "decision" ? ROW : 0); // decision: one row for its input
-  const bodyRows = n.kind === "decision" ? boardRows(n, sigOuts.length) : taskRows(sigIns.length, sigOuts.length);
+  const inRows = Math.max(1, sigIns.length);
+  const boardTop = HEAD + ctlRows * ROW + inRows * ROW;
+  const bodyRows = boardRows(n, sigOuts);
+  const match = n.mode === "match";
   const at = (i: number) => boardTop + i * D_ROW + D_ROW / 2;
 
   if (boxed) {
@@ -107,19 +108,21 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
             <span className="pout">{ctlOuts.length ? t("port.done") : ""}</span>
           </div>
         )}
-        {n.kind === "decision" ? (
-          <>
-            <div className="prow"><span className="pin">{t("port.in")}</span><span className="pout muted">{t("board.hint")}</span></div>
-            <DecisionBoard n={n} outs={sigOuts} t={t} />
-          </>
-        ) : (
-          <TaskBoard n={n} ins={sigIns} outs={sigOuts} ctrlRow={ROW} running={status === "run"} t={t} />
-        )}
+        {Array.from({ length: inRows }, (_, i) => (
+          <div className="prow" key={i}>
+            <span className="pin">{sigIns[i] ? sigIns[i].name ?? t("port.in") : ""}</span>
+            {i === 0 && (n.kind === "task" ? (
+              <button className={`modechip nodrag${match ? " on" : ""}`} title={t(match ? "mode.matchHint" : "mode.allHint")}
+                onClick={(e) => { e.stopPropagation(); edit((w) => patchNode(w, id, { mode: match ? "all" : "match" })); }}>
+                {t(match ? "mode.match" : "mode.all")} ⇄
+              </button>
+            ) : <span className="pout muted">{t("board.hint")}</span>)}
+          </div>
+        ))}
+        <WiringBoard n={n} outs={sigOuts} t={t} />
         {ctlIns.map((p) => handle(p, "in", 0, HEAD + ROW / 2))}
         {ctlOuts.map((p) => handle(p, "out", 0, HEAD + ROW / 2))}
-        {n.kind === "decision"
-          ? sigIns.map((p) => handle(p, "in", 0, HEAD + ctlRows * ROW + ROW / 2))
-          : sigIns.map((p, i) => handle(p, "in", i, at(i)))}
+        {sigIns.map((p, i) => handle(p, "in", i, HEAD + ctlRows * ROW + i * ROW + ROW / 2))}
         {sigOuts.map((p, i) => handle(p, "out", i, at(i)))}
         {(def.addIn || def.addOut) && (
           <div className="adders nodrag">

@@ -168,6 +168,46 @@ export const unwire = (wf: Workflow, id: string, v: Val, out: string) =>
     rules: (n.rules ?? []).map((r) => (r.out === out ? { ...r, when: r.when.filter((x) => !sameVal(x, v)) } : r)).filter((r) => r.when.length),
   }));
 
+// ---- task wiring (match mode): result values (left) connected to outputs via each output's `when` ----
+
+export function taskCaseList(n: WNode): Val[] {
+  const out: Val[] = [...(n.cases ?? [])];
+  for (const p of n.out ?? []) for (const v of p.when ?? []) if (!out.some((x) => sameVal(x, v))) out.push(v);
+  return out;
+}
+
+/** Map every output's `when`, keeping `cases` as the full left-hand list. */
+function onWhens(wf: Workflow, id: string, f: (when: Val[], port: string) => Val[], cases?: (c: Val[]) => Val[]) {
+  return onNode(wf, id, (n) => {
+    const list = taskCaseList(n);
+    return {
+      ...n,
+      cases: cases ? cases(list) : list,
+      out: (n.out ?? []).map((p) => {
+        if (p.type === "bool") return p;
+        const when = f(p.when ?? [], p.id);
+        const { when: _old, ...rest } = p;
+        return when.length ? { ...rest, when } : rest;
+      }),
+    };
+  });
+}
+
+export const taskAddCase = (wf: Workflow, id: string, v: Val) =>
+  onWhens(wf, id, (w) => w, (c) => (c.some((x) => sameVal(x, v)) ? c : [...c, v]));
+
+export const taskRenameCase = (wf: Workflow, id: string, from: Val, to: Val) =>
+  onWhens(wf, id, (w) => w.map((x) => (sameVal(x, from) ? to : x)), (c) => c.map((x) => (sameVal(x, from) ? to : x)));
+
+export const taskRemoveCase = (wf: Workflow, id: string, v: Val) =>
+  onWhens(wf, id, (w) => w.filter((x) => !sameVal(x, v)), (c) => c.filter((x) => !sameVal(x, v)));
+
+export const taskWire = (wf: Workflow, id: string, v: Val, out: string) =>
+  onWhens(wf, id, (w, p) => (p === out && !w.some((x) => sameVal(x, v)) ? [...w, v] : w), (c) => (c.some((x) => sameVal(x, v)) ? c : [...c, v]));
+
+export const taskUnwire = (wf: Workflow, id: string, v: Val, out: string) =>
+  onWhens(wf, id, (w, p) => (p === out ? w.filter((x) => !sameVal(x, v)) : w));
+
 export interface Clip { nodes: WNode[]; edges: WEdge[] }
 
 /** Copy nodes plus the edges that run between them. */
