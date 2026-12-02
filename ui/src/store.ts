@@ -4,7 +4,7 @@ import { translate, type Lang } from "./i18n";
 import type { MenuItem } from "./ui/Menu";
 
 export interface Settings { anim: boolean; lang: Lang }
-export type Panel = null | "settings" | "mcp";
+export type Panel = null | "settings" | "mcp" | "addModel";
 export type Answer = "yes" | "no" | "cancel";
 interface Toast { id: number; text: string; err?: boolean }
 

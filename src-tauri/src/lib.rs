@@ -1,3 +1,4 @@
+mod attach;
 mod commands;
 mod model;
 mod watcher;
@@ -27,12 +28,22 @@ pub fn run() {
             commands::wf_live,
             commands::wf_apply,
             commands::wf_reply,
+            commands::wf_check,
             model::model_status,
             model::model_install,
             model::model_cancel,
             model::model_remove,
             model::model_set_on,
             model::model_decide,
+            model::sys_info,
+            model::llm_catalog,
+            model::llm_status,
+            model::llm_install,
+            model::llm_remove,
+            model::llm_set_on,
+            model::runtime_set,
+            model::llm_chat,
+            model::read_attachment,
         ])
         .build(tauri::generate_context!())
         .expect("error while running NOTH")

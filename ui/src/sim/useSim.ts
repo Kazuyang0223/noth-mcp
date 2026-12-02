@@ -1,28 +1,36 @@
 // Simulation runtime: holds the SimState and drives it from requestAnimationFrame.
-// Decisions AI questions go to the model one at a time (a single queue), in the order they were asked.
+// Model questions (Decisions AI and LLM nodes) go out one at a time, in the order they were asked.
 import { create } from "zustand";
+import type { Att } from "../model/llm";
 import type { Val, WNode, Workflow } from "../model/types";
 import { tNow, useStore } from "../store";
-import { advance, answer, fire, idle, init, started, takeAsks, type Ask, type SimState } from "./engine";
+import { advance, answer, answerText, fire, idle, init, started, takeAsks, takeOutputs, type Ask, type Shown, type SimState } from "./engine";
 
 export const SPEEDS = [0.5, 1, 2, 4] as const;
 
-/** Asks the model about `value`; resolves with the output port to use. */
-export type Decider = (n: WNode, value: Val | null) => Promise<string>;
+/** Decisions AI: resolves with the output port to use. `keep`: more questions are waiting. */
+export type Decider = (n: WNode, value: Val | null, keep: boolean) => Promise<string>;
+/** LLM node: resolves with the answer text. */
+export type LlmRunner = (n: WNode, value: Val | null, att: Att[] | undefined, keep: boolean) => Promise<string>;
 
 interface Sim {
   state: SimState;
   speed: number;
   repeat: boolean;
-  /** Run nodes clicked since the last reset (re-fired when Repeat is on). */
+  /** Run nodes clicked since the last reset (re-fired when Repeat is on), with what was sent. */
   fired: string[];
-  /** null: no model (not installed or OFF) — Decisions AI picks at random. */
+  /** null: no Decisions model (not installed or OFF) — Decisions AI picks at random. */
   decider: Decider | null;
-  fire: (wf: Workflow, id: string) => void;
+  /** null: no Local LLM — LLM nodes pass the value on. */
+  llm: LlmRunner | null;
+  fire: (wf: Workflow, id: string, input?: { text?: string; att?: Att[] }) => void;
   reset: (wf: Workflow) => void;
   setSpeed: (n: number) => void;
   setRepeat: (b: boolean) => void;
   setDecider: (d: Decider | null) => void;
+  setLlm: (f: LlmRunner | null) => void;
+  /** Called for each value an Output node shows (the run chat). */
+  setOnOutput: (f: ((o: Shown) => void) | null) => void;
   /** One animation frame. Returns true when the run just hit the safety cap. */
   tick: (wf: Workflow, dtMs: number) => boolean;
 }
@@ -34,36 +42,41 @@ let busy = false;
 /** Bumped on reset, so a question still out from an old run does not hold up the new one. */
 let gen = 0;
 let lastWf: Workflow = { noth: 2, name: "", nodes: [], edges: [] };
-let noted = -1;
+let noted = new Set<string>();
+let onOutput: ((o: Shown) => void) | null = null;
 
-/** Tell the user once per run that answers were picked at random. */
-function noteRandom(epoch: number) {
-  if (noted === epoch) return;
-  noted = epoch;
-  useStore.getState().toast(tNow("ai.random"), true);
+/** Tell the user once per run (and kind) that a model was not available. */
+function note(epoch: number, kind: Ask["kind"]) {
+  const k = `${epoch}:${kind}`;
+  if (noted.has(k)) return;
+  noted.add(k);
+  useStore.getState().toast(tNow(kind === "ai" ? "ai.random" : "llm.passThrough"), true);
 }
 
 export const useSim = create<Sim>((set, get) => {
-  const settle = (a: Ask, out: string | null) => set({ state: answer(get().state, lastWf, a.node, out, a.epoch, rng) });
+  const settle = (a: Ask, out: string | null) =>
+    set({ state: a.kind === "llm" ? answerText(get().state, lastWf, a.node, out, a.epoch, rng) : answer(get().state, lastWf, a.node, out, a.epoch, rng) });
 
   const pump = () => {
-    const decider = get().decider;
     while (!busy && queue.length) {
       const a = queue.shift()!;
       const s = get().state;
       if (a.epoch !== s.epoch) continue; // from before a reset
       const n = lastWf.nodes.find((x) => x.id === a.node);
-      if (!n || !decider) {
-        noteRandom(a.epoch);
+      const { decider, llm } = get();
+      const keep = queue.some((q) => q.epoch === s.epoch);
+      const call = !n ? null : a.kind === "llm" ? (llm && (() => llm(n, a.value, a.att, keep))) : (decider && (() => decider(n, a.value, keep)));
+      if (!call) {
+        note(a.epoch, a.kind);
         settle(a, null);
         continue;
       }
       busy = true;
       const g = gen;
       set({ state: started(s, a.node) });
-      decider(n, a.value)
+      call()
         .catch(() => {
-          noteRandom(a.epoch);
+          note(a.epoch, a.kind);
           return null;
         })
         .then((out) => {
@@ -75,13 +88,16 @@ export const useSim = create<Sim>((set, get) => {
     }
   };
 
-  /** Move new questions from the sim state into the queue. */
+  /** Move new questions into the queue and hand shown values to the run chat. */
   const collect = () => {
-    const { state, asks } = takeAsks(get().state);
-    if (!asks.length) return;
-    set({ state });
-    queue.push(...asks);
-    pump();
+    const a = takeAsks(get().state);
+    const o = takeOutputs(a.state);
+    if (a.asks.length || o.outputs.length) set({ state: o.state });
+    for (const x of o.outputs) onOutput?.(x);
+    if (a.asks.length) {
+      queue.push(...a.asks);
+      pump();
+    }
   };
 
   return {
@@ -90,21 +106,25 @@ export const useSim = create<Sim>((set, get) => {
     repeat: false,
     fired: [],
     decider: null,
-    fire: (wf, id) => {
+    llm: null,
+    fire: (wf, id, input) => {
       lastWf = wf;
       let s = get().state;
       if (s.halted || s.stopped) s = init(wf);
-      set({ state: fire(s, wf, id, rng), fired: get().fired.includes(id) ? get().fired : [...get().fired, id] });
+      set({ state: fire(s, wf, id, rng, input), fired: get().fired.includes(id) ? get().fired : [...get().fired, id] });
     },
     reset: (wf) => {
       queue = [];
       busy = false;
       gen++;
+      noted = new Set();
       set({ state: init(wf), fired: [] });
     },
     setSpeed: (speed) => set({ speed }),
     setRepeat: (repeat) => set({ repeat }),
     setDecider: (decider) => set({ decider }),
+    setLlm: (llm) => set({ llm }),
+    setOnOutput: (f) => { onOutput = f; },
     tick: (wf, dtMs) => {
       lastWf = wf;
       const { state, speed, repeat, fired } = get();

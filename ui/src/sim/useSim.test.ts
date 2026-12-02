@@ -98,3 +98,68 @@ describe("useSim: after a reset", () => {
     expect(calls).toEqual(["n2", "n4"]);
   });
 });
+
+describe("useSim: LLM nodes and outputs", () => {
+  /** run1 → llm2 → output3, run4 → ai5 */
+  function flow(): Workflow {
+    let w: Workflow = { noth: 2, name: "t", nodes: [], edges: [] };
+    for (const k of ["run", "llm", "output", "run", "ai"] as const) w = addNode(w, k, [0, 0]);
+    w = patchNode(w, "n1", { value: "a" });
+    w = patchNode(w, "n4", { value: "b" });
+    w = connect(w, ["n1", "o1"], ["n2", "i1"]);
+    w = connect(w, ["n2", "o1"], ["n3", "i1"]);
+    w = connect(w, ["n4", "o1"], ["n5", "i1"]);
+    return w;
+  }
+
+  beforeEach(() => {
+    useSim.getState().setDecider(null);
+    useSim.getState().setLlm(null);
+  });
+
+  it("LLM and Decisions questions share one queue, in order, with keep while more wait", async () => {
+    const w = flow();
+    useSim.getState().reset(w);
+    const calls: string[] = [];
+    const keeps: boolean[] = [];
+    const pend: (() => void)[] = [];
+    useSim.getState().setLlm((n, v, att, keep) => {
+      calls.push(`llm ${n.id} ${v} ${att?.length ?? 0}`);
+      keeps.push(keep);
+      return new Promise((res) => pend.push(() => res("ANSWER")));
+    });
+    useSim.getState().setDecider((n, _v, keep) => {
+      calls.push(`ai ${n.id}`);
+      keeps.push(keep);
+      return new Promise((res) => pend.push(() => res("yes")));
+    });
+    const seen: string[] = [];
+    useSim.getState().setOnOutput((o) => seen.push(String(o.value)));
+    useSim.getState().fire(w, "n1", { text: "hi", att: [{ name: "f.txt", kind: "text", text: "x" }] });
+    useSim.getState().fire(w, "n4");
+    ticks(w, EDGE_MS + 100);
+    await flush();
+    expect(calls).toEqual(["llm n2 hi 1"]);
+    expect(keeps).toEqual([true]);
+    pend[0]();
+    await flush();
+    expect(calls).toEqual(["llm n2 hi 1", "ai n5"]);
+    expect(keeps).toEqual([true, false]);
+    pend[1]();
+    await flush();
+    ticks(w, EDGE_MS + 100);
+    expect(seen).toEqual(["ANSWER"]);
+  });
+
+  it("without a Local LLM the value passes through", async () => {
+    const w = flow();
+    useSim.getState().reset(w);
+    const seen: string[] = [];
+    useSim.getState().setOnOutput((o) => seen.push(String(o.value)));
+    useSim.getState().fire(w, "n1");
+    ticks(w, EDGE_MS + 100);
+    await flush();
+    ticks(w, EDGE_MS + 100);
+    expect(seen).toEqual(["a"]);
+  });
+});

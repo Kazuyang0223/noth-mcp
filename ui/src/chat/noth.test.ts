@@ -1,0 +1,86 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { addNode, useDoc } from "../model/doc";
+import type { Workflow } from "../model/types";
+import { setNothDeps, useNothChat, type ChatFn } from "./noth";
+
+const base = (): Workflow => addNode({ noth: 2, name: "t", nodes: [], edges: [] }, "run", [0, 0]);
+type Req = { messages: { role: string; content: unknown; tool_call_id?: string }[]; tools: { function: { name: string } }[] };
+
+function fakeChat(replies: ((req: Req) => { content: string; reasoning?: string; tool_calls: { id: string; name: string; arguments: string }[] })[]) {
+  const reqs: Req[] = [];
+  const fn: ChatFn = async (_model, messages, _think, tools) => {
+    const req = { messages: messages as Req["messages"], tools: (tools ?? []) as Req["tools"] };
+    reqs.push(req);
+    const r = replies[Math.min(reqs.length - 1, replies.length - 1)];
+    return r(req);
+  };
+  return { fn, reqs };
+}
+
+describe("NOTH Chat", () => {
+  beforeEach(() => {
+    useDoc.setState({ wf: base(), past: [], future: [], dirty: false } as never);
+    useNothChat.setState({ msgs: [], model: "m", think: false, readFlow: true, editFlow: true, busy: false });
+  });
+
+  it("read_flow returns the flow, then the final answer is shown", async () => {
+    const { fn, reqs } = fakeChat([
+      () => ({ content: "", tool_calls: [{ id: "c1", name: "read_flow", arguments: "{}" }] }),
+      () => ({ content: "It has one Run node.", reasoning: "looked", tool_calls: [] }),
+    ]);
+    setNothDeps({ chat: fn, check: async () => [] });
+    await useNothChat.getState().send("what is in my flow?", []);
+    const tool = reqs[1].messages.find((m) => m.role === "tool")!;
+    expect(String(tool.content)).toContain("\"run\"");
+    const last = useNothChat.getState().msgs.at(-1)!;
+    expect(last).toMatchObject({ role: "assistant", text: "It has one Run node.", reasoning: "looked", tools: ["read_flow"] });
+  });
+
+  it("edit_flow lands on screen as one undoable edit", async () => {
+    const { fn } = fakeChat([
+      () => ({ content: "", tool_calls: [{ id: "c1", name: "edit_flow", arguments: JSON.stringify({ nodes: [{ ref: "a", kind: "task", title: "New" }] }) }] }),
+      () => ({ content: "Added.", tool_calls: [] }),
+    ]);
+    setNothDeps({
+      chat: fn,
+      check: async () => [],
+      apply: async (wf) => ({ wf: addNode(wf, "task", [0, 0]), result: { ids: { a: "n2" } } }),
+    });
+    await useNothChat.getState().send("add a task", []);
+    expect(useDoc.getState().wf.nodes.length).toBe(2);
+    expect(useDoc.getState().dirty).toBe(true);
+    useDoc.getState().undo();
+    expect(useDoc.getState().wf.nodes.length).toBe(1);
+  });
+
+  it("with Edit flow OFF the edit tools are not offered", async () => {
+    const { fn, reqs } = fakeChat([() => ({ content: "ok", tool_calls: [] })]);
+    setNothDeps({ chat: fn, check: async () => [] });
+    useNothChat.setState({ editFlow: false });
+    await useNothChat.getState().send("hi", []);
+    expect(reqs[0].tools.map((t) => t.function.name)).toEqual(["read_flow"]);
+    useNothChat.setState({ readFlow: false });
+    await useNothChat.getState().send("hi", []);
+    expect(reqs[1].tools).toEqual([]);
+  });
+
+  it("stops after 8 tool calls and answers without tools", async () => {
+    const { fn, reqs } = fakeChat([
+      (req) => req.tools.length ? { content: "", tool_calls: [{ id: "c", name: "read_flow", arguments: "{}" }] } : { content: "done", tool_calls: [] },
+    ]);
+    setNothDeps({ chat: fn, check: async () => [] });
+    await useNothChat.getState().send("loop", []);
+    expect(reqs.length).toBe(9);
+    expect(reqs[8].tools).toEqual([]);
+    expect(useNothChat.getState().msgs.at(-1)!.text).toBe("done");
+  });
+
+  it("attachments go into the user message", async () => {
+    const { fn, reqs } = fakeChat([() => ({ content: "ok", tool_calls: [] })]);
+    setNothDeps({ chat: fn, check: async () => [] });
+    await useNothChat.getState().send("read this", [{ name: "a.txt", kind: "text", text: "BODY" }]);
+    const user = reqs[0].messages.filter((m) => m.role === "user").at(-1)!;
+    expect(JSON.stringify(user.content)).toContain("BODY");
+    expect(useNothChat.getState().msgs[0].files).toEqual(["a.txt"]);
+  });
+});

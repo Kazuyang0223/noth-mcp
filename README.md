@@ -2,7 +2,7 @@
 
 Build AI workflows as node graphs, and save them as JSON an AI can follow.
 
-NOTH (v0.3.0) is a ComfyUI-style desktop editor (Tauri v2). You, or an AI through the bundled MCP server, connect nodes
+NOTH (v1.0.0) is a ComfyUI-style desktop editor (Tauri v2). You, or an AI through the bundled MCP server, connect nodes
 with signal edges. The saved `.json` file is an instruction sheet: it starts with a `howToFollow` text, so an AI
 that reads only the file knows how to work through it. The **Run** button simulates the flow, with signals moving
 along the edges, so you can see how the workflow behaves. It does not start any AI work.
@@ -20,6 +20,8 @@ Full guide: [manual.md](manual.md) (English / 日本語).
 | | **Task** ▭ | A piece of AI work (`do`). It starts when a signal arrives, and sends to its outputs when done: **ALL** sends to every output, **Match** sends only to outputs whose `when` matches the input. The `enable` input turns it ON or OFF. The `done` output sends ON when it finishes. |
 | | **Decision** ◇ | A router. Inside the node, input values sit on the left and outputs on the right; drag a wire from a value to an output to route it (click a wire to remove it). Each output can have a value it sends. Values that match nothing go to `else` (top). |
 | | **Decisions AI** ◈ | Appears after you install the **Decisions model** (title bar, next to ■ Stop). It asks a small local model a question about the value it receives. **Yes/No** sends the value to `yes` when P(yes) ≥ the threshold, otherwise to `no`. **Router** sends it to the most likely option (2–10 options, each with a "choose when" text). English only. It runs only on the screen (its test box and ▶ Run), one question at a time; an AI that follows the saved file decides by itself from the question. |
+| | **LLM** ✧ | Appears after you add a **Local LLM** (title bar). During ▶ Run a local model follows its instructions (`do`) with the value it receives, plus attached files, and sends its answer on. Pick the model and reasoning ON/OFF in the node. |
+| | **Output** ▣ | Shows the value it receives on the node and in the run chat. |
 | | **Stop** ■ | Ends and resets the simulation. |
 | Logic | **AND / OR** | With only signal inputs, AND waits until every input has arrived and OR passes each one on. With any ON/OFF input they are logic gates. |
 | | **NOT, XOR, NOR, NAND, XNOR** | Logic gates. They take ON/OFF and signal inputs: an arriving value counts as ON (OFF / false / 0 / empty count as OFF). |
@@ -37,7 +39,7 @@ copies nodes and pastes them at the mouse, and Ctrl+Z undoes. Click once to sele
 
 ## Install
 
-Download and run [`installer/NOTH_0.3.0_x64-setup.exe`](installer/NOTH_0.3.0_x64-setup.exe) (Windows x64, per-user, no admin).
+Download and run [`installer/NOTH_1.0.0_x64-setup.exe`](installer/NOTH_1.0.0_x64-setup.exe) (Windows x64, per-user, no admin).
 It installs `NOTH.exe` and `noth-mcp.exe` side by side in `%LOCALAPPDATA%\NOTH\`.
 
 Workflows are ordinary `.json` files wherever you save them. Use **File → New / Open / Save / Save As**; the
@@ -113,9 +115,12 @@ NOTHは、AIが従う「指示書（ワークフロー）」をノードでつ�
 実行ボタンを押すと、信号の流れをシミュレーションで確認できます。AIの作業が始まるわけではありません。
 MCPサーバーは、インストールした各ユーザーのPC上だけで動きます。
 
-1. [`installer/NOTH_0.3.0_x64-setup.exe`](installer/NOTH_0.3.0_x64-setup.exe) を実行してインストールします。
+1. [`installer/NOTH_1.0.0_x64-setup.exe`](installer/NOTH_1.0.0_x64-setup.exe) を実行してインストールします。
 2. 「ファイル → AIと接続（MCP）」からパスをコピーし、AIクライアントに登録します。
 3. UIは英語・日本語・中国語に対応しています（設定 → 言語）。
 4. 「■停止」の横の **Decisions model → インストール**（約2.5GB）で、パソコン内で動く判断モデルが入り、ノード一覧に **Decisions AI**（判断／ルーター）が増えます。インストール後は ON/OFF スイッチになります。
+5. **Local LLM → モデルを追加** で、メモリ（RAM）と VRAM（なしも可）を入力し、合うモデルを選んでインストールします（GPU は Vulkan / CUDA）。複数入れられ、削除は ⚙設定です。ノード一覧に **LLM** が増えます。
+6. 実行ノードの 💬 で右に**実行チャット**が開きます。送った文章とファイルでフローが動き、**出力**ノードの結果がチャットに出ます。
+7. 画面下の **NOTH Chat** で、パソコン内の LLM にフローの確認や編集を頼めます（フロー読み／書きは ON/OFF 可、変更は Ctrl+Z で戻せます）。
 
 詳しくは [manual.md](manual.md) を参照してください。

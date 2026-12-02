@@ -25,6 +25,9 @@ fn label(w: &Workflow, n: &Node) -> String {
     if !n.do_.is_empty() {
         s += &format!(" — {}", n.do_.replace('\n', " "));
     }
+    if !n.files.is_empty() {
+        s += &format!(" (files: {})", n.files.join(", "));
+    }
     s
 }
 
@@ -75,6 +78,7 @@ pub fn steps(w: &Workflow) -> String {
                     parts.push(format!("when done (ON): → {}", d.join(", ")));
                 }
             }
+            Kind::Output => parts.push("show the received value to the user".into()),
             Kind::Ai => {
                 let cfg = n.ai.as_ref();
                 let q = cfg.map(|c| c.question.as_str()).unwrap_or("");
@@ -93,6 +97,9 @@ pub fn steps(w: &Workflow) -> String {
             }
             _ => {
                 let matching = n.kind == Kind::Task && n.mode == Some(OutMode::Match);
+                if n.kind == Kind::Llm {
+                    parts.push("do the instructions with the received value; send your answer".into());
+                }
                 for p in &n.outs {
                     let to = targets(n, &p.id, i);
                     if to.is_empty() {

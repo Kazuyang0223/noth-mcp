@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { useModel } from "../aimodel";
+import { useLlm } from "../llm";
+import { pct } from "../llmPick";
 import { baseName, newFile, openFile, openPath, save, saveAs } from "../file";
 import { useDoc } from "../model/doc";
 import { SPEEDS, useSim } from "../sim/useSim";
@@ -29,6 +31,34 @@ function ModelItem() {
         </label>
       ) : (
         <button className="btn small" onClick={install}>{t("model.install")}</button>
+      )}
+    </span>
+  );
+}
+
+/** "Local LLM" next to the Decisions model: Add model → download % → ON/OFF switch + ＋. */
+function LlmItem() {
+  const t = useT();
+  const l = useLlm();
+  const setPanel = useStore((s) => s.setPanel);
+  return (
+    <span className="model-item" title={t("llm.hint")}>
+      <span className="model-name">Local LLM</span>
+      {l.installing ? (
+        <>
+          <span className="model-pct">{pct(l.installing)}%</span>
+          <button className="icon-btn" onClick={() => l.cancel()} title={t("model.cancel")}>✕</button>
+        </>
+      ) : l.installed.length ? (
+        <>
+          <label className="label-row">
+            <Switch small on={l.on} onChange={(v) => l.setOn(v)} label="Local LLM" />
+            {l.on ? "ON" : "OFF"}
+          </label>
+          <button className="icon-btn" title={t("llm.addMore")} onClick={() => setPanel("addModel")}>＋</button>
+        </>
+      ) : (
+        <button className="btn small" onClick={() => setPanel("addModel")}>{t("llm.add")}</button>
       )}
     </span>
   );
@@ -71,6 +101,7 @@ export function TitleBar() {
       <div className="simbar">
         <button className="icon-btn" title={t("sim.stopHint")} onClick={() => useSim.getState().reset(useDoc.getState().wf)}>■ {t("sim.stop")}</button>
         <ModelItem />
+        <LlmItem />
         <Segmented value={String(speed)} onChange={(v) => useSim.getState().setSpeed(Number(v))}
           options={SPEEDS.map((s) => ({ v: String(s), label: `${s}×` }))} />
         <label className="label-row">

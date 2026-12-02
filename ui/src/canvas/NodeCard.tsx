@@ -5,13 +5,15 @@ import { KINDS, isLogic } from "../model/kinds";
 import type { Port, Val, WNode } from "../model/types";
 import { useSim } from "../sim/useSim";
 import { useModel } from "../aimodel";
+import { modelName, useLlm } from "../llm";
+import { fireRun, useRunChat } from "../chat/run";
 import { removeAiOption } from "../model/ai";
 import { boardRows, D_ROW, WiringBoard } from "./DecisionBoard";
 import { useStore, useT } from "../store";
 
 export const GLYPH: Record<string, string> = {
   task: "▭", decision: "◇", and: "∧", or: "∨", not: "¬", xor: "⊕", nor: "⊽", nand: "⊼", xnor: "⊙",
-  gate: "⧖", emit: "◉", pulse: "⌁", memory: "◫", run: "▶", stop: "■", frame: "⬚", ai: "◈",
+  gate: "⧖", emit: "◉", pulse: "⌁", memory: "◫", run: "▶", stop: "■", frame: "⬚", ai: "◈", output: "▣", llm: "✧",
 };
 
 export type CardData = { n: WNode; touched: boolean };
@@ -58,6 +60,8 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
   const openMenu = useStore((s) => s.openMenu);
   const modelReady = useModel((s) => s.installed && s.on);
   const modelInstalled = useModel((s) => s.installed);
+  const llmReady = useLlm((s) => s.on && s.installed.length > 0);
+  const llmCat = useLlm((s) => s.catalog);
 
   const portMenu = (e: React.MouseEvent, p: Port) => {
     e.preventDefault();
@@ -86,7 +90,7 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
   const simAct = (e: React.MouseEvent) => {
     e.stopPropagation();
     const wf = useDoc.getState().wf;
-    if (n.kind === "run") useSim.getState().fire(wf, id);
+    if (n.kind === "run") fireRun(id);
     else useSim.getState().reset(wf);
   };
 
@@ -145,12 +149,17 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
   }
 
   const ai = n.kind === "ai";
+  const out = n.kind === "output";
+  const llmN = n.kind === "llm";
   return (
-    <div className={cls} style={{ minHeight: HEAD + rows * ROW + 8 + (ai ? 26 : 0) }}>
+    <div className={cls} style={{ minHeight: HEAD + rows * ROW + 8 + (ai || llmN ? 26 : 0) + (out ? 40 : 0) }}>
       <div className="head">
         <span className="glyph">{GLYPH[n.kind]}</span>
         <span className="title">{n.title || t(`kind.${n.kind}`)}</span>
         <span className="id">{id}</span>
+        {n.kind === "run" && (
+          <button className="chatbtn nodrag" onClick={(e) => { e.stopPropagation(); useRunChat.getState().open(id); }} title={t("chat.openInChat")}>💬</button>
+        )}
         {(n.kind === "run" || n.kind === "stop") && (
           <button className={`simbtn nodrag ${n.kind}`} onClick={simAct} title={t(n.kind === "run" ? "sim.run" : "sim.stop")}>
             {n.kind === "run" ? "▶" : "■"}
@@ -164,6 +173,21 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
           <span className="pout">{outs[i] ? outLabel(n, outs[i], t) : ""}</span>
         </div>
       ))}
+      {llmN && (
+        <div className="aiq" title={n.do}>
+          {!llmReady && <span className="aibadge">{t("llm.notReady")}</span>}
+          <span className="llm-model">{n.llm?.model ? modelName(llmCat, n.llm.model) : t("llm.noModel")}</span>
+          {n.do || <span className="muted">{t("llm.noInstruction")}</span>}
+        </div>
+      )}
+      {out && (
+        <div className="outval" title={sim?.shown ? show(sim.shown.v ?? "") : undefined}>
+          {sim?.shown ? <>
+            <span className="outv">{sim.shown.v === null ? "—" : show(sim.shown.v)}</span>
+            <span className="outn">×{sim.shown.n}</span>
+          </> : <span className="muted">{t("output.empty")}</span>}
+        </div>
+      )}
       {ai && (
         <div className="aiq" title={n.ai?.question}>
           {!modelReady && <span className="aibadge">{t(modelInstalled ? "ai.modelOff" : "ai.noModel")}</span>}

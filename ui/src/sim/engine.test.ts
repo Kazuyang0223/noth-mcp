@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addNode, addPort, connect, patchNode } from "../model/doc";
 import type { Kind, PortRef, Workflow, WNode } from "../model/types";
-import { advance, answer, EDGE_MS, fire, idle, init, started, takeAsks, TASK_MS, type SimState } from "./engine";
+import { advance, answer, answerText, EDGE_MS, fire, idle, init, started, takeAsks, takeOutputs, TASK_MS, type SimState } from "./engine";
 
 const rng0 = () => 0;
 const rng9 = () => 0.99;
@@ -332,7 +332,7 @@ describe("sim: Decisions AI", () => {
     const w = aw();
     const s = run(fire(init(w), w, "n1", rng0), w, EDGE_MS + 100);
     expect(st(s, "n2")).toBe("wait");
-    expect(s.asks).toEqual([{ node: "n2", value: "hello", epoch: s.epoch }]);
+    expect(s.asks).toEqual([{ node: "n2", value: "hello", epoch: s.epoch, kind: "ai" }]);
     expect(idle(s)).toBe(false);
   });
 
@@ -383,5 +383,55 @@ describe("sim: Decisions AI", () => {
     const s = run(fire(init(w), w, "n1", rng0), w, EDGE_MS + 100);
     const s2 = advance(s, { ...w, name: "edited" }, 50, 1, rng0);
     expect(st(s2, "n2")).toBe("wait");
+  });
+});
+
+describe("sim: Output node", () => {
+  it("shows the latest value and counts arrivals; outputs are collected in order", () => {
+    const w = wf(["run", "output"], [["n1.o1", "n2.i1"]], { n1: { value: "hi" } });
+    let s = run(fire(init(w), w, "n1", rng0), w, EDGE_MS + 100);
+    expect(s.nodes.n2.shown).toEqual({ v: "hi", n: 1 });
+    s = run(fire(s, w, "n1", rng0), w, EDGE_MS + 100);
+    expect(s.nodes.n2.shown).toEqual({ v: "hi", n: 2 });
+    const t = takeOutputs(s);
+    expect(t.outputs.map((o) => [o.node, o.value])).toEqual([["n2", "hi"], ["n2", "hi"]]);
+    expect(takeOutputs(t.state).outputs).toEqual([]);
+    expect(init(w).nodes.n2.shown).toBeUndefined();
+  });
+});
+
+describe("sim: LLM node and attachments", () => {
+  // run → llm → task
+  const lw = () => wf(["run", "llm", "task"], [["n1.o1", "n2.i1"], ["n2.o1", "n3.i1"]], { n1: { value: "hello" } });
+  const att = [{ name: "a.txt", kind: "text" as const, text: "file body" }];
+
+  it("a value arriving at an LLM node asks, with its attachments", () => {
+    const w = lw();
+    const s = run(fire(init(w), w, "n1", rng0, { text: "msg", att }), w, EDGE_MS + 100);
+    expect(st(s, "n2")).toBe("wait");
+    expect(s.asks).toEqual([{ node: "n2", value: "msg", epoch: s.epoch, kind: "llm", att }]);
+  });
+
+  it("answerText sends the answer on and pulses done; attachments keep travelling", () => {
+    const w = lw();
+    let s = takeAsks(run(fire(init(w), w, "n1", rng0, { text: "msg", att }), w, EDGE_MS + 100)).state;
+    s = answerText(s, w, "n2", "summary", s.epoch, rng0);
+    expect(st(s, "n2")).toBe("done");
+    s = run(s, w, EDGE_MS + 100);
+    expect(s.nodes.n3.input).toBe("summary");
+    expect(s.nodes.n3.att).toEqual(att);
+  });
+
+  it("no answer (model off or failed) passes the value on", () => {
+    const w = lw();
+    let s = takeAsks(run(fire(init(w), w, "n1", rng0), w, EDGE_MS + 100)).state;
+    s = run(answerText(s, w, "n2", null, s.epoch, rng0), w, EDGE_MS + 100);
+    expect(s.nodes.n3.input).toBe("hello");
+  });
+
+  it("Decisions AI asks are tagged ai", () => {
+    const w = wf(["run", "ai"], [["n1.o1", "n2.i1"]], { n1: { value: "x" } });
+    const s = run(fire(init(w), w, "n1", rng0), w, EDGE_MS + 100);
+    expect(s.asks[0].kind).toBe("ai");
   });
 });

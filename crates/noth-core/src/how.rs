@@ -13,6 +13,9 @@ With any ON/OFF input, and/or (like not/xor/nor/nand/xnor) are logic gates; an a
 (OFF/false/0/empty count as OFF). \"gate\" holds the latest value it received and passes it on when its \"on\" \
 input gets ON. \"emit\" sends its \"value\" when it gets ON. \"pulse\" turns any value into one ON. \
 \"memory\" flips between ON and OFF on each ON it receives and holds it. \"stop\" ends the workflow. \
+\"output\": show (report) the value it receives to the user. \
+\"llm\" (LLM node): like a task, do its \"do\" instructions with the received value yourself and send your answer on \"o1\" \
+(\"llm.model\" names the local model NOTH would use; ignore it). A \"run\" node's \"files\" are inputs: read them when it starts. \
 \"ai\" (Decisions AI): decide it yourself. Answer \"ai.question\" about the received value: with mode \"yesno\" send \
 the value to \"yes\" if the answer is yes (match each output's \"means\"), else to \"no\"; with mode \"choice\" send it to \
 the one output whose \"means\" fits best (its \"name\" is the option). Pass on the value received; \"done\" sends ON after. \

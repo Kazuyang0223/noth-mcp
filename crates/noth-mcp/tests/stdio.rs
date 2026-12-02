@@ -189,3 +189,14 @@ fn put_description_mentions_ai() {
     let put = list["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "put").unwrap();
     assert!(put["description"].as_str().unwrap().contains("ai{mode"));
 }
+
+#[test]
+fn put_description_mentions_llm() {
+    let d = tempfile::tempdir().unwrap();
+    let mut m = Mcp::start(d.path());
+    init(&mut m);
+    let list = m.req("tools/list", json!({}));
+    let put = list["result"]["tools"].as_array().unwrap().iter().find(|t| t["name"] == "put").unwrap();
+    let s = put["description"].as_str().unwrap();
+    assert!(s.contains("llm{model") && s.contains("output") && s.contains("files"), "{s}");
+}

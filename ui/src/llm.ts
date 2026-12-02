@@ -1,0 +1,89 @@
+// Local LLMs as the UI sees them: which are installed, ON/OFF, downloads, and running LLM nodes.
+import { create } from "zustand";
+import { listen } from "@tauri-apps/api/event";
+import { api, type CatalogRow, type LlmStatus } from "./api";
+import { llmMessages } from "./model/llm";
+import { useSim, type LlmRunner } from "./sim/useSim";
+import { tNow, useStore } from "./store";
+import type { Backend } from "./llmPick";
+
+interface LlmS extends LlmStatus {
+  /** All catalog models (names, abilities, installed flag). */
+  catalog: CatalogRow[];
+  /** Last reasoning per LLM node (shown in its details). */
+  reasoning: Record<string, string>;
+  refresh: () => Promise<void>;
+  install: (id: string, backend: Backend) => Promise<void>;
+  remove: (id: string) => Promise<void>;
+  setOn: (on: boolean) => Promise<void>;
+  setBackend: (b: Backend) => Promise<void>;
+  cancel: () => Promise<void>;
+}
+
+export const modelName = (cat: CatalogRow[], id: string) => cat.find((c) => c.id === id)?.name ?? id;
+
+/** Run one LLM node: its model (or the first installed one), instructions, value and files. */
+const runNode: LlmRunner = async (n, value, att, keep) => {
+  const s = useLlm.getState();
+  const model = n.llm?.model && s.installed.includes(n.llm.model) ? n.llm.model : s.installed[0];
+  if (!model) throw new Error("no model");
+  const row = s.catalog.find((c) => c.id === model);
+  const r = await api.llmChat(model, llmMessages(n, value, att, !!row?.vision), row?.think ? n.llm?.think ?? false : undefined, [], keep);
+  if (r.reasoning) useLlm.setState({ reasoning: { ...useLlm.getState().reasoning, [n.id]: r.reasoning } });
+  return r.content;
+};
+
+const feedSim = (s: { on: boolean; installed: string[] }) => useSim.getState().setLlm(s.on && s.installed.length ? runNode : null);
+
+export const useLlm = create<LlmS>((set, get) => ({
+  on: false,
+  installed: [],
+  backend: "cpu",
+  runtime_ready: false,
+  installing: null,
+  catalog: [],
+  reasoning: {},
+  refresh: async () => {
+    const [st, catalog] = await Promise.all([api.llmStatus(), api.llmCatalog()]);
+    set({ ...st, catalog });
+    feedSim(st);
+  },
+  install: async (id, backend) => {
+    set({ installing: { what: id, done: 0, total: 1 } });
+    const ok = await useStore.getState().run(api.llmInstall(id, backend).then(() => true));
+    if (!ok) await get().refresh();
+  },
+  remove: async (id) => {
+    await useStore.getState().run(api.llmRemove(id));
+    await get().refresh();
+  },
+  setOn: async (on) => {
+    await useStore.getState().run(api.llmSetOn(on));
+    await get().refresh();
+  },
+  setBackend: async (b) => {
+    await useStore.getState().run(api.runtimeSet(b));
+    await get().refresh();
+  },
+  cancel: async () => { await api.modelCancel(); },
+}));
+
+let started = false;
+/** Load the status and follow downloads (once). */
+export function startLlm() {
+  if (started) return;
+  started = true;
+  useLlm.getState().refresh().catch(() => undefined);
+  listen<{ what: string; done: number; total: number }>("model-progress", (e) => {
+    if (e.payload.what !== "decisions") useLlm.setState({ installing: e.payload });
+  });
+  listen<{ what: string; ok: boolean; err?: string }>("model-done", (e) => {
+    if (e.payload.what === "decisions") return;
+    useLlm.setState({ installing: null });
+    const t = useStore.getState().toast;
+    const name = modelName(useLlm.getState().catalog, e.payload.what);
+    if (e.payload.ok) t(tNow("llm.installed", { name }));
+    else if (e.payload.err !== "cancelled") t(`${tNow("model.failed")} ${e.payload.err ?? ""}`, true);
+    useLlm.getState().refresh().catch(() => undefined);
+  });
+}

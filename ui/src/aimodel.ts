@@ -19,9 +19,9 @@ interface ModelS {
 }
 
 /** Ask the model; the answer is the output to use. */
-export const askModel: Decider = async (n, value) => {
+export const askModel: Decider = async (n, value, keep) => {
   const opts = aiOptions(n).map((o) => ({ name: o.name, means: o.means }));
-  const probs = await api.modelDecide(value === null ? "" : String(value), n.ai?.question ?? "", opts);
+  const probs = await api.modelDecide(value === null ? "" : String(value), n.ai?.question ?? "", opts, keep);
   return pickOut(n, probs);
 };
 
@@ -58,8 +58,11 @@ export function startModel() {
   if (started) return;
   started = true;
   useModel.getState().refresh().catch(() => undefined);
-  listen<{ done: number; total: number }>("model-progress", (e) => useModel.setState({ progress: e.payload }));
-  listen<{ ok: boolean; err?: string }>("model-done", (e) => {
+  listen<{ what: string; done: number; total: number }>("model-progress", (e) => {
+    if (e.payload.what === "decisions") useModel.setState({ progress: e.payload });
+  });
+  listen<{ what: string; ok: boolean; err?: string }>("model-done", (e) => {
+    if (e.payload.what !== "decisions") return;
     useModel.setState({ progress: null });
     const t = useStore.getState().toast;
     if (e.payload.ok) t(tNow("model.installed"));

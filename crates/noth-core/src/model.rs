@@ -25,6 +25,10 @@ pub enum Kind {
     Stop,
     /// Decisions AI: a question answered from the received value (yes/no or one of several options).
     Ai,
+    /// Shows the value it receives (to the user / in the run chat).
+    Output,
+    /// A Local LLM works on the received value (`do` = instructions) and sends its answer on.
+    Llm,
 }
 
 impl Kind {
@@ -46,6 +50,8 @@ impl Kind {
             Kind::Run => "run",
             Kind::Stop => "stop",
             Kind::Ai => "ai",
+            Kind::Output => "output",
+            Kind::Llm => "llm",
         }
     }
     /// and/or: with only signal inputs they join (wait for all / any); otherwise they are logic gates.
@@ -114,6 +120,16 @@ pub struct AiCfg {
     pub threshold: Option<f64>,
 }
 
+/// LLM node settings: which installed model, and reasoning ON/OFF (when the model supports it).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LlmCfg {
+    #[serde(default)]
+    pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub think: Option<bool>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Rule {
@@ -149,6 +165,12 @@ pub struct Node {
     /// ai: the question and how to answer it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ai: Option<AiCfg>,
+    /// llm: which model and reasoning.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub llm: Option<LlmCfg>,
+    /// run: attached files (absolute paths); their contents go out with its value.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub files: Vec<String>,
     #[serde(default, skip_serializing_if = "zero_pos")]
     pub pos: [f64; 2],
 }
@@ -251,6 +273,8 @@ impl Node {
             cases: vec![],
             value: None,
             ai: (kind == Kind::Ai).then(|| AiCfg { mode: AiMode::YesNo, question: String::new(), threshold: Some(0.8) }),
+            llm: (kind == Kind::Llm).then(|| LlmCfg { model: String::new(), think: None }),
+            files: vec![],
             pos: [0.0, 0.0],
         }
     }

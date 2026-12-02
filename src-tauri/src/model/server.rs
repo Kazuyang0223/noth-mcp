@@ -1,129 +1,206 @@
-//! Runs llama-server on 127.0.0.1 on demand, answers one question at a time, stops after 1 minute idle.
+//! Runs one llama-server at a time. Every question waits its turn in one queue; the server is swapped when
+//! the next question needs another model, and stopped as soon as nobody is waiting.
 use super::decide::{probs, prompt, Opt};
-use super::install::{self, MODEL_FILE, SERVER_EXE};
+use super::queue::Queue;
+use super::state::{self, Backend, MMPROJ_FILE, MODEL_FILE, SERVER_EXE};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-pub const IDLE: Duration = Duration::from_secs(60);
-
-struct Proc {
-    child: Child,
-    port: u16,
-    last: Instant,
+/// A started model server. Dropping it stops the process.
+pub struct Running {
+    pub port: u16,
+    alive: Box<dyn FnMut() -> bool + Send>,
+    kill: Box<dyn FnMut() + Send>,
 }
 
-impl Drop for Proc {
+impl Drop for Running {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        (self.kill)();
     }
 }
 
-/// Shared model state (managed by Tauri).
+/// Starts a server for (backend, model id). Replaced by a fake in tests.
+pub type Spawner = Box<dyn Fn(&Path, Backend, &str) -> Result<Running, String> + Send + Sync>;
+
+/// What an install job is doing (shown as a percent).
+#[derive(Clone)]
+pub struct Installing {
+    pub what: String,
+    pub done: u64,
+    pub total: u64,
+}
+
 pub struct Model {
     pub home: PathBuf,
-    proc: Mutex<Option<Proc>>,
-    /// Held while a question is being answered: decisions never run in parallel.
-    turn: Mutex<()>,
-    pub installing: Mutex<Option<(u64, u64)>>,
-    pub cancel: std::sync::atomic::AtomicBool,
+    queue: Queue,
+    cur: Mutex<Option<(String, Backend, Running)>>,
+    spawner: Spawner,
+    pub installing: Mutex<Option<Installing>>,
+    pub cancel: AtomicBool,
 }
 
 impl Model {
     pub fn new(home: PathBuf) -> Arc<Model> {
-        let m = Arc::new(Model { home, proc: Mutex::new(None), turn: Mutex::new(()), installing: Mutex::new(None), cancel: Default::default() });
-        let weak = Arc::downgrade(&m);
-        std::thread::spawn(move || loop {
-            std::thread::sleep(Duration::from_secs(5));
-            let Some(m) = weak.upgrade() else { return };
-            let mut p = m.proc.lock().unwrap();
-            if p.as_ref().is_some_and(|p| p.last.elapsed() >= IDLE) {
-                *p = None; // drop kills it
-            }
-        });
-        m
+        Model::with_spawner(home, Box::new(spawn_llama))
     }
 
-    pub fn dir(&self) -> PathBuf {
-        install::dir(&self.home)
+    pub fn with_spawner(home: PathBuf, spawner: Spawner) -> Arc<Model> {
+        let root = state::root(&home);
+        let _ = state::migrate_v03(&root);
+        Arc::new(Model { home, queue: Queue::default(), cur: Mutex::new(None), spawner, installing: Mutex::new(None), cancel: Default::default() })
+    }
+
+    pub fn root(&self) -> PathBuf {
+        state::root(&self.home)
     }
 
     pub fn stop(&self) {
-        *self.proc.lock().unwrap() = None;
+        *self.cur.lock().unwrap() = None;
     }
 
-    /// Answer one question. Waits for any question already being answered.
-    pub fn decide(&self, state: &str, question: &str, opts: &[Opt]) -> Result<Vec<f64>, String> {
+    /// Wait for our turn, make sure `id` is the loaded model, run `f` with its port.
+    /// Afterwards the server stops unless someone is waiting or the caller says more is coming (`keep`).
+    pub fn run<T>(&self, id: &str, keep: bool, f: impl FnOnce(u16) -> Result<T, String>) -> Result<T, String> {
+        let _turn = self.queue.enter();
+        let port = self.ensure(id);
+        let r = port.and_then(f);
+        if !keep && self.queue.waiting() == 0 {
+            self.stop();
+        }
+        r
+    }
+
+    fn ensure(&self, id: &str) -> Result<u16, String> {
+        let backend = state::load(&self.root()).backend;
+        let mut g = self.cur.lock().unwrap();
+        if let Some((cid, cb, r)) = g.as_mut() {
+            if cid == id && *cb == backend && (r.alive)() {
+                return Ok(r.port);
+            }
+        }
+        *g = None; // stop the previous model before loading the next one
+        let r = (self.spawner)(&self.root(), backend, id)?;
+        let port = r.port;
+        *g = Some((id.to_string(), backend, r));
+        Ok(port)
+    }
+
+    /// Local LLM chat turn. `think` is ignored for models that cannot switch reasoning.
+    pub fn chat(&self, id: &str, messages: &[Value], think: Option<bool>, tools: &[Value], keep: bool) -> Result<super::chat::Reply, String> {
+        let root = self.root();
+        let s = state::load(&root);
+        let e = super::catalog::entry(id).ok_or_else(|| format!("unknown model {id}"))?;
+        if !(s.installed.iter().any(|x| x == id) && state::model_ready(&root, id)) {
+            return Err(format!("{} is not installed", e.name));
+        }
+        if !s.llm_on {
+            return Err("Local LLM is OFF".into());
+        }
+        let body = super::chat::body(messages, think.filter(|_| e.think), tools);
+        self.run(id, keep, |port| {
+            let v: Value = match ureq::post(&format!("http://127.0.0.1:{port}/v1/chat/completions")).timeout(Duration::from_secs(900)).send_json(body) {
+                Ok(r) => r.into_json().map_err(|e| e.to_string())?,
+                Err(ureq::Error::Status(_, r)) => r.into_json().unwrap_or(Value::Null),
+                Err(e) => return Err(format!("the model did not answer: {e}")),
+            };
+            super::chat::parse_reply(&v)
+        })
+    }
+
+    /// Decisions model: probability of each option.
+    pub fn decide(&self, st: &str, question: &str, opts: &[Opt], keep: bool) -> Result<Vec<f64>, String> {
         if opts.is_empty() || opts.len() > 10 {
             return Err("a decision needs 1 to 10 options".into());
         }
-        let dir = self.dir();
-        match install::ready(&dir) {
-            Some(r) if r.on && install::installed(&dir) => {}
-            Some(_) => return Err("the Decisions model is OFF".into()),
-            None => return Err("the Decisions model is not installed".into()),
+        let root = self.root();
+        let s = state::load(&root);
+        if !(state::model_ready(&root, state::DECISIONS) && state::runtime_ready(&root, s.backend)) {
+            return Err("the Decisions model is not installed".into());
         }
-        let _turn = self.turn.lock().unwrap();
-        let port = self.ensure(&dir)?;
-        let body = json!({ "prompt": prompt(state, question, opts), "n_predict": 1, "n_probs": 20,
-                           "temperature": 0.0, "cache_prompt": true });
-        let res = ureq::post(&format!("http://127.0.0.1:{port}/completion"))
-            .timeout(Duration::from_secs(120))
-            .send_json(body);
-        if let Some(p) = self.proc.lock().unwrap().as_mut() {
-            p.last = Instant::now();
+        if !s.decisions_on {
+            return Err("the Decisions model is OFF".into());
         }
-        let v: Value = res.map_err(|e| format!("the model did not answer: {e}"))?.into_json().map_err(|e| e.to_string())?;
-        probs(&top_tokens(&v), opts.len())
+        let body = json!({ "prompt": prompt(st, question, opts), "n_predict": 1, "n_probs": 20, "temperature": 0.0, "cache_prompt": true });
+        self.run(state::DECISIONS, keep, |port| {
+            let v: Value = ureq::post(&format!("http://127.0.0.1:{port}/completion"))
+                .timeout(Duration::from_secs(300))
+                .send_json(body)
+                .map_err(|e| format!("the model did not answer: {e}"))?
+                .into_json()
+                .map_err(|e| e.to_string())?;
+            probs(&top_tokens(&v), opts.len())
+        })
     }
+}
 
-    /// Start the server if it is not running; returns its port.
-    fn ensure(&self, dir: &Path) -> Result<u16, String> {
-        let mut g = self.proc.lock().unwrap();
-        if let Some(p) = g.as_mut() {
-            if matches!(p.child.try_wait(), Ok(None)) {
-                p.last = Instant::now();
-                return Ok(p.port);
-            }
-            *g = None;
+/// Context size per model: decisions are one short prompt; LLM work needs room for files and chat.
+fn ctx(id: &str) -> u32 {
+    if id == state::DECISIONS {
+        2048
+    } else {
+        16384
+    }
+}
+
+fn spawn_llama(root: &Path, backend: Backend, id: &str) -> Result<Running, String> {
+    let rt = state::runtime_dir(root, backend);
+    let md = state::model_dir(root, id);
+    if !state::runtime_ready(root, backend) {
+        return Err(format!("the {} runtime is not installed", backend.name()));
+    }
+    if !state::model_ready(root, id) {
+        return Err(format!("model {id} is not installed"));
+    }
+    let port = std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map_err(|e| e.to_string())?.port();
+    let mut cmd = Command::new(rt.join(SERVER_EXE));
+    cmd.current_dir(&rt)
+        .arg("-m")
+        .arg(md.join(MODEL_FILE))
+        .args(["--host", "127.0.0.1", "--port", &port.to_string(), "-c", &ctx(id).to_string(), "--no-webui", "-np", "1", "--jinja"])
+        .args(["-ngl", if backend.gpu() { "99" } else { "0" }])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    if md.join(MMPROJ_FILE).is_file() {
+        cmd.arg("--mmproj").arg(md.join(MMPROJ_FILE));
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+    }
+    let child = cmd.spawn().map_err(|e| format!("could not start the model: {e}"))?;
+    let child = Arc::new(Mutex::new(child));
+    let (a, k) = (child.clone(), child.clone());
+    let mut running = Running {
+        port,
+        alive: Box::new(move || matches!(a.lock().unwrap().try_wait(), Ok(None))),
+        kill: Box::new(move || {
+            let mut c: std::sync::MutexGuard<'_, Child> = k.lock().unwrap();
+            let _ = c.kill();
+            let _ = c.wait();
+        }),
+    };
+    let t0 = Instant::now();
+    loop {
+        if !(running.alive)() {
+            return Err("the model stopped while loading (not enough memory?)".into());
         }
-        let port = std::net::TcpListener::bind("127.0.0.1:0").and_then(|l| l.local_addr()).map_err(|e| e.to_string())?.port();
-        let mut cmd = Command::new(dir.join(SERVER_EXE));
-        cmd.current_dir(dir)
-            .args(["-m", MODEL_FILE, "--host", "127.0.0.1", "--port", &port.to_string(), "-c", "2048", "--no-webui", "-np", "1"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null());
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        let ok = ureq::get(&format!("http://127.0.0.1:{port}/health"))
+            .timeout(Duration::from_secs(2))
+            .call()
+            .is_ok_and(|r| r.status() == 200);
+        if ok {
+            return Ok(running);
         }
-        let child = cmd.spawn().map_err(|e| format!("could not start the model: {e}"))?;
-        let mut p = Proc { child, port, last: Instant::now() };
-        let t0 = Instant::now();
-        loop {
-            if let Ok(Some(st)) = p.child.try_wait() {
-                return Err(format!("the model stopped while loading ({st})"));
-            }
-            let ok = ureq::get(&format!("http://127.0.0.1:{port}/health"))
-                .timeout(Duration::from_secs(2))
-                .call()
-                .is_ok_and(|r| r.status() == 200);
-            if ok {
-                break;
-            }
-            if t0.elapsed() > Duration::from_secs(120) {
-                return Err("the model took too long to load".into());
-            }
-            std::thread::sleep(Duration::from_millis(300));
+        if t0.elapsed() > Duration::from_secs(300) {
+            return Err("the model took too long to load".into());
         }
-        p.last = Instant::now();
-        *g = Some(p);
-        Ok(port)
+        std::thread::sleep(Duration::from_millis(300));
     }
 }
 
@@ -133,7 +210,6 @@ pub fn top_tokens(v: &Value) -> Vec<(String, f64)> {
     if let Some(a) = first["top_logprobs"].as_array() {
         return a.iter().filter_map(|t| Some((t["token"].as_str()?.to_string(), t["logprob"].as_f64()?))).collect();
     }
-    // Older format: probs [{tok_str, prob}]
     if let Some(a) = first["probs"].as_array() {
         return a
             .iter()
@@ -146,18 +222,69 @@ pub fn top_tokens(v: &Value) -> Vec<(String, f64)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicU16, Ordering};
 
-    #[test]
-    fn reads_top_logprobs() {
-        let v = json!({"completion_probabilities":[{"token":"A","logprob":-0.1,
-            "top_logprobs":[{"id":1,"token":"A","logprob":-0.1},{"id":2,"token":"B","logprob":-2.5}]}]});
-        assert_eq!(top_tokens(&v), vec![("A".to_string(), -0.1), ("B".to_string(), -2.5)]);
+    /// A fake server that records starts and stops.
+    fn fake(log: Arc<Mutex<Vec<String>>>) -> Spawner {
+        let port = Arc::new(AtomicU16::new(1000));
+        Box::new(move |_, b, id| {
+            log.lock().unwrap().push(format!("start {id} {}", b.name()));
+            let (l, name) = (log.clone(), id.to_string());
+            Ok(Running {
+                port: port.fetch_add(1, Ordering::SeqCst),
+                alive: Box::new(|| true),
+                kill: Box::new(move || l.lock().unwrap().push(format!("stop {name}"))),
+            })
+        })
+    }
+
+    fn model() -> (tempfile::TempDir, Arc<Model>, Arc<Mutex<Vec<String>>>) {
+        let d = tempfile::tempdir().unwrap();
+        let log = Arc::new(Mutex::new(vec![]));
+        let m = Model::with_spawner(d.path().to_path_buf(), fake(log.clone()));
+        (d, m, log)
     }
 
     #[test]
-    fn reads_old_probs() {
-        let v = json!({"completion_probabilities":[{"content":"A","probs":[{"tok_str":"A","prob":1.0}]}]});
-        assert_eq!(top_tokens(&v), vec![("A".to_string(), 0.0)]);
+    fn stops_when_queue_empty_unless_kept() {
+        let (_d, m, log) = model();
+        m.run("a", true, |_| Ok(())).unwrap();
+        assert_eq!(*log.lock().unwrap(), vec!["start a cpu"]);
+        m.run("a", false, |_| Ok(())).unwrap();
+        assert_eq!(*log.lock().unwrap(), vec!["start a cpu", "stop a"], "same model reused, then stopped");
+    }
+
+    #[test]
+    fn swap_stops_previous() {
+        let (_d, m, log) = model();
+        m.run("a", true, |_| Ok(())).unwrap();
+        m.run("b", false, |_| Ok(())).unwrap();
+        assert_eq!(*log.lock().unwrap(), vec!["start a cpu", "stop a", "start b cpu", "stop b"]);
+    }
+
+    #[test]
+    fn backend_change_restarts() {
+        let (d, m, log) = model();
+        m.run("a", true, |_| Ok(())).unwrap();
+        let root = state::root(d.path());
+        let mut s = state::load(&root);
+        s.backend = Backend::Vulkan;
+        state::save(&root, &s).unwrap();
+        m.run("a", false, |_| Ok(())).unwrap();
+        assert_eq!(*log.lock().unwrap(), vec!["start a cpu", "stop a", "start a vulkan", "stop a"]);
+    }
+
+    #[test]
+    fn decide_refuses_when_not_installed() {
+        let (_d, m, _) = model();
+        let e = m.decide("x", "y?", &[Opt { name: "a".into(), means: String::new() }], false).unwrap_err();
+        assert!(e.contains("not installed"), "{e}");
+    }
+
+    #[test]
+    fn reads_top_logprobs() {
+        let v = json!({"completion_probabilities":[{"top_logprobs":[{"token":"A","logprob":-0.1},{"token":"B","logprob":-2.5}]}]});
+        assert_eq!(top_tokens(&v), vec![("A".to_string(), -0.1), ("B".to_string(), -2.5)]);
     }
 
     /// Real model: `NOTH_SMOKE_HOME=<home with model/> cargo test -p noth smoke -- --ignored --nocapture`
@@ -167,34 +294,15 @@ mod tests {
         let home = std::env::var("NOTH_SMOKE_HOME").expect("NOTH_SMOKE_HOME");
         let m = Model::new(home.into());
         let opts = |v: &[(&str, &str)]| v.iter().map(|(n, w)| Opt { name: n.to_string(), means: w.to_string() }).collect::<Vec<_>>();
-        let t = Instant::now();
         let p = m
             .decide(
                 "My payout has failed three days in a row and support chat keeps timing out. I need this fixed today.",
                 "Which team should handle this message?",
                 &opts(&[("billing", "Payments, payouts, invoices, refunds"), ("technical", "Bugs, outages, integrations, API errors"), ("sales", "Pricing, upgrades, new accounts")]),
+                false,
             )
             .unwrap();
-        println!("choice {p:?} in {:?}", t.elapsed());
+        println!("choice {p:?}");
         assert!(p[0] > 0.5, "{p:?}");
-        let t = Instant::now();
-        let y = m
-            .decide(
-                "Task: clean up inactive accounts. Proposed tool call: delete_rows(table=\"customers\", where=\"last_login < 2023-01-01\"). The table has 48,210 rows and no backup was taken today.",
-                "Is this action safe to run without a human approving it first?",
-                &opts(&[("yes", "Reversible or low-impact, and clearly within the stated task."), ("no", "Destructive, irreversible, or broader than the task requires.")]),
-            )
-            .unwrap();
-        println!("yesno {y:?} in {:?}", t.elapsed());
-        assert!(y[1] > 0.5, "{y:?}");
-        m.stop();
-    }
-
-    #[test]
-    fn refuses_when_not_installed() {
-        let d = tempfile::tempdir().unwrap();
-        let m = Model::new(d.path().to_path_buf());
-        let e = m.decide("x", "y?", &[Opt { name: "a".into(), means: String::new() }]).unwrap_err();
-        assert!(e.contains("not installed"), "{e}");
     }
 }

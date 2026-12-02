@@ -1,7 +1,7 @@
 // Mirrors crates/noth-core/src/model.rs (the saved file format).
 export type Kind =
   | "task" | "decision" | "and" | "or" | "not" | "xor" | "nor" | "nand" | "xnor"
-  | "gate" | "emit" | "pulse" | "memory" | "run" | "stop" | "ai";
+  | "gate" | "emit" | "pulse" | "memory" | "run" | "stop" | "ai" | "output" | "llm";
 export type PType = "sig" | "bool" | "any";
 export type EType = "sig" | "bool";
 export type Val = string | number | boolean;
@@ -12,6 +12,8 @@ export type PortRef = [string, string];
 export interface Port { id: string; type: PType; name?: string; when?: Val[]; value?: Val; means?: string }
 export type AiMode = "yesno" | "choice";
 export interface AiCfg { mode: AiMode; question: string; threshold?: number }
+/** LLM node: which installed model, and reasoning ON/OFF. */
+export interface LlmCfg { model: string; think?: boolean }
 export interface Rule { when: Val[]; out: string; send?: Val }
 export interface WNode {
   id: string;
@@ -27,6 +29,10 @@ export interface WNode {
   value?: Val;
   /** ai: the question and how to answer it */
   ai?: AiCfg;
+  /** llm: model and reasoning (instructions are in `do`) */
+  llm?: LlmCfg;
+  /** run: attached files (absolute paths) */
+  files?: string[];
   pos?: XY;
 }
 export interface WEdge { id: string; from: PortRef; to: PortRef; type: EType; color?: string; via?: XY[] }

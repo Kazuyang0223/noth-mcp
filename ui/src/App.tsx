@@ -3,6 +3,10 @@ import { ReactFlowProvider } from "@xyflow/react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, onAiRequest, onFileChanged } from "./api";
 import { startModel } from "./aimodel";
+import { startLlm } from "./llm";
+import { AddModel } from "./panels/AddModel";
+import { RunChat } from "./panels/RunChat";
+import { NothChat } from "./panels/NothChat";
 import { Canvas } from "./canvas/Canvas";
 import { boot, externalChange, leaveForClose, newFile, openFile, save, saveAs } from "./file";
 import { useDoc } from "./model/doc";
@@ -26,6 +30,7 @@ export function App() {
   useEffect(() => {
     bootOnce();
     startModel();
+    startLlm();
     const unFile = onFileChanged((c) => externalChange(c.path, c.wf));
     const win = getCurrentWindow();
     const unClose = win.onCloseRequested(async (e) => {
@@ -107,9 +112,12 @@ export function App() {
         <div className="main">
           <Canvas />
           <Detail />
+          <RunChat />
         </div>
+        <NothChat />
         {panel === "settings" && <Settings />}
         {panel === "mcp" && <McpSetup />}
+        {panel === "addModel" && <AddModel />}
         <Confirm />
         <div className="toasts">
           {toasts.map((x) => <div key={x.id} className={`toast${x.err ? " err" : ""}`}>{x.text}</div>)}

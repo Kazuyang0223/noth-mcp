@@ -1,6 +1,17 @@
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { Opened, Workflow } from "./model/types";
+import type { Att } from "./model/llm";
+
+export interface CatalogRow {
+  id: string; name: string; download_gb: number; mem_gb: number; vision: boolean; think: boolean; tools: boolean;
+  installed: boolean; fit: "fast" | "fits" | "toobig"; recommended: boolean;
+}
+export interface LlmStatus {
+  on: boolean; installed: string[]; backend: "cpu" | "vulkan" | "cuda"; runtime_ready: boolean;
+  installing: { what: string; done: number; total: number } | null;
+}
+export interface LlmReply { content: string; reasoning?: string; tool_calls: { id: string; name: string; arguments: string }[] }
 
 export const api = {
   boot: () => invoke<Opened>("wf_boot"),
@@ -20,8 +31,19 @@ export const api = {
   modelRemove: () => invoke<void>("model_remove"),
   modelSetOn: (on: boolean) => invoke<void>("model_set_on", { on }),
   /** Probability of each option, in order (English only). */
-  modelDecide: (state: string, question: string, options: { name: string; means: string }[]) =>
-    invoke<number[]>("model_decide", { state, question, options }),
+  sysInfo: () => invoke<{ ram_gb: number | null; gpus: { name: string; vendor: string; vram_gb: number | null }[] }>("sys_info"),
+  llmCatalog: (ramGb?: number, vramGb?: number | null) => invoke<CatalogRow[]>("llm_catalog", { ramGb, vramGb: vramGb ?? undefined }),
+  llmStatus: () => invoke<LlmStatus>("llm_status"),
+  llmInstall: (id: string, backend: "cpu" | "vulkan" | "cuda") => invoke<void>("llm_install", { id, backend }),
+  llmRemove: (id: string) => invoke<void>("llm_remove", { id }),
+  llmSetOn: (on: boolean) => invoke<void>("llm_set_on", { on }),
+  runtimeSet: (backend: "cpu" | "vulkan" | "cuda") => invoke<void>("runtime_set", { backend }),
+  llmChat: (model: string, messages: unknown[], think?: boolean, tools?: unknown[], keep = false) =>
+    invoke<LlmReply>("llm_chat", { model, messages, think, tools, keep }),
+  check: (wf: Workflow) => invoke<unknown[]>("wf_check", { wf }),
+  readAttachment: (path: string) => invoke<Att>("read_attachment", { path }),
+  modelDecide: (state: string, question: string, options: { name: string; means: string }[], keep = false) =>
+    invoke<number[]>("model_decide", { state, question, options, keep }),
 };
 
 export interface AiRequest { id: string; op: string; args: unknown }

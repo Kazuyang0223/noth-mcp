@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { useModel } from "../aimodel";
+import { modelName, useLlm } from "../llm";
+import type { Backend } from "../llmPick";
 import { useStore, useT } from "../store";
 import { Segmented, Switch } from "../ui/Switch";
 import type { Lang } from "../i18n";
 
-function Modal({ title, children }: { title: string; children: React.ReactNode }) {
+export function Modal({ title, children }: { title: string; children: React.ReactNode }) {
   const t = useT();
   const setPanel = useStore((s) => s.setPanel);
   useEffect(() => {
@@ -48,6 +50,7 @@ export function Settings() {
         </div>
       </div>
       <ModelRow />
+      <LlmRows />
       <div className="group">
         <div className="row list-row click" style={{ borderRadius: 0 }} onClick={() => setPanel("mcp")}>
           <div className="grow">{t("settings.mcp")}<small>{t("settings.mcpHint")}</small></div>
@@ -71,6 +74,31 @@ function ModelRow() {
       <div className="row">
         <div className="grow">Decisions model<small>{t("model.removeHint")}</small></div>
         <button className="btn" onClick={remove}>{t("model.remove")}</button>
+      </div>
+    </div>
+  );
+}
+
+/** Installed Local LLMs (remove each) and the GPU runtime. */
+function LlmRows() {
+  const t = useT();
+  const l = useLlm();
+  if (!l.installed.length) return null;
+  const remove = async (id: string) => {
+    if ((await useStore.getState().confirm(t("llm.confirmRemove", { name: modelName(l.catalog, id) }))) === "yes") await l.remove(id);
+  };
+  return (
+    <div className="group">
+      {l.installed.map((id) => (
+        <div className="row" key={id}>
+          <div className="grow">{modelName(l.catalog, id)}<small>Local LLM</small></div>
+          <button className="btn" onClick={() => remove(id)}>{t("model.remove")}</button>
+        </div>
+      ))}
+      <div className="row">
+        <div className="grow">{t("llm.backend")}<small>{t("llm.backendHint")}</small></div>
+        <Segmented<Backend> value={l.backend} onChange={(b) => l.setBackend(b)}
+          options={[{ v: "cpu", label: "CPU" }, { v: "vulkan", label: "Vulkan" }, { v: "cuda", label: "CUDA" }]} />
       </div>
     </div>
   );
