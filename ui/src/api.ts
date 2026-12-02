@@ -40,6 +40,7 @@ export const api = {
   runtimeSet: (backend: "cpu" | "vulkan" | "cuda") => invoke<void>("runtime_set", { backend }),
   llmChat: (model: string, messages: unknown[], think?: boolean, tools?: unknown[], keep = false) =>
     invoke<LlmReply>("llm_chat", { model, messages, think, tools, keep }),
+  check: (wf: Workflow) => invoke<unknown[]>("wf_check", { wf }),
   readAttachment: (path: string) => invoke<Att>("read_attachment", { path }),
   modelDecide: (state: string, question: string, options: { name: string; means: string }[], keep = false) =>
     invoke<number[]>("model_decide", { state, question, options, keep }),

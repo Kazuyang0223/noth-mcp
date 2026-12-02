@@ -153,3 +153,9 @@ pub async fn wf_reply(h: State<'_, Home>, id: String, ok: Option<serde_json::Val
     })
     .map_err(e)
 }
+
+/// Likely mistakes in the on-screen workflow (same as MCP `get {as:"check"}`), for NOTH Chat.
+#[tauri::command]
+pub async fn wf_check(wf: Workflow) -> Vec<noth_core::check::Issue> {
+    noth_core::check::check(&wf)
+}

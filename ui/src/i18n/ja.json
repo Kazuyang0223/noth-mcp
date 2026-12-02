@@ -199,5 +199,17 @@
   "chat.send": "送信",
   "run.files": "ファイル",
   "run.addFile": "ファイルを追加",
-  "run.filesHint": "実行するたびに、このノードの値と一緒に送ります（文字・PDF・Word・画像）。"
+  "run.filesHint": "実行するたびに、このノードの値と一緒に送ります（文字・PDF・Word・画像）。",
+  "nchat.noModel": "チャットするには Local LLM を追加して ON にしてください",
+  "nchat.turnOn": "ON にする／追加",
+  "nchat.readFlow": "フロー読み",
+  "nchat.editFlow": "フロー書き",
+  "nchat.clear": "新しい会話",
+  "nchat.collapse": "縮小",
+  "nchat.empty": "フローについて質問したり、変更を頼んだりできます。変更は未保存で、Ctrl+Z で元に戻せます。",
+  "nchat.reasoning": "推論",
+  "nchat.placeholder": "NOTH Chat に聞く…（Enterで送信）",
+  "nchat.tool.read_flow": "フローを読みました",
+  "nchat.tool.edit_flow": "フローを編集しました",
+  "nchat.tool.delete_items": "削除しました"
 }

@@ -28,6 +28,7 @@ pub fn run() {
             commands::wf_live,
             commands::wf_apply,
             commands::wf_reply,
+            commands::wf_check,
             model::model_status,
             model::model_install,
             model::model_cancel,
