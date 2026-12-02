@@ -63,3 +63,52 @@ fn new_ai_node_defaults() {
     assert_eq!(c.threshold, Some(0.8));
     assert!(n.out_port("yes").is_some() && n.out_port("no").is_some() && n.out_port("done").is_some());
 }
+
+mod edits {
+    use noth_core::check::check;
+    use noth_core::edit::{put, PutReq};
+    use noth_core::model::{AiMode, Workflow};
+    use noth_core::steps::steps;
+    use serde_json::json;
+
+    fn wf(v: serde_json::Value) -> Workflow {
+        let mut w = Workflow::empty("s");
+        put(&mut w, serde_json::from_value::<PutReq>(v).unwrap()).unwrap();
+        w
+    }
+
+    fn router() -> Workflow {
+        wf(json!({"nodes":[
+            {"ref":"s","kind":"run","title":"Start"},
+            {"ref":"a","kind":"ai","title":"Route","after":["s"],"ai":{"mode":"choice","question":"Which team?"},
+             "out":[{"id":"o1","type":"sig","name":"billing","means":"Payments"},{"id":"o2","type":"sig","name":"sales"}]},
+            {"ref":"b","title":"Billing team","do":"x"}],
+            "edges":[{"from":["a","o1"],"to":["b","i1"]}]}))
+    }
+
+    #[test]
+    fn put_ai_node_keeps_done() {
+        let w = router();
+        let n = w.nodes.iter().find(|n| n.title == "Route").unwrap();
+        assert_eq!(n.ai.as_ref().unwrap().mode, AiMode::Choice);
+        assert_eq!(n.out_port("o1").unwrap().means.as_deref(), Some("Payments"));
+        assert!(n.out_port("done").is_some(), "done kept: {:?}", n.outs);
+    }
+
+    #[test]
+    fn steps_reads_ai() {
+        let s = steps(&router());
+        assert!(s.contains("Which team?"), "{s}");
+        assert!(s.contains("billing (when Payments)"), "{s}");
+        assert!(s.contains("Billing team") || s.contains("n3"), "{s}");
+    }
+
+    #[test]
+    fn check_ai_empty_question_and_dead_output() {
+        let mut w = router();
+        w.nodes[1].ai.as_mut().unwrap().question.clear();
+        let issues = check(&w);
+        assert!(issues.iter().any(|i| i.msg.contains("no question")), "{issues:?}");
+        assert!(issues.iter().any(|i| i.msg.contains("sales") && i.msg.contains("leads nowhere")), "{issues:?}");
+    }
+}

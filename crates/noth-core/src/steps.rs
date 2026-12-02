@@ -75,6 +75,22 @@ pub fn steps(w: &Workflow) -> String {
                     parts.push(format!("when done (ON): → {}", d.join(", ")));
                 }
             }
+            Kind::Ai => {
+                let cfg = n.ai.as_ref();
+                let q = cfg.map(|c| c.question.as_str()).unwrap_or("");
+                parts.push(format!("decide yourself: \"{q}\""));
+                for p in n.outs.iter().filter(|p| p.ty != crate::model::PType::Bool) {
+                    let name = p.name.clone().unwrap_or_else(|| p.id.clone());
+                    let when = p.means.as_deref().filter(|m| !m.is_empty()).map(|m| format!(" (when {m})")).unwrap_or_default();
+                    let to = targets(n, &p.id, i);
+                    let to = if to.is_empty() { "nowhere".to_string() } else { to.join(", ") };
+                    parts.push(format!("{name}{when} → {to}"));
+                }
+                let d = targets(n, "done", i);
+                if !d.is_empty() {
+                    parts.push(format!("when done (ON): → {}", d.join(", ")));
+                }
+            }
             _ => {
                 let matching = n.kind == Kind::Task && n.mode == Some(OutMode::Match);
                 for p in &n.outs {

@@ -82,6 +82,20 @@ pub fn check(w: &Workflow) -> Vec<Issue> {
                     }
                 }
             }
+            Kind::Ai => {
+                if n.ai.as_ref().is_none_or(|c| c.question.trim().is_empty()) {
+                    out.push(issue("warn", Some(n), format!("{name} has no question")));
+                }
+                for p in n.outs.iter().filter(|p| p.ty != PType::Bool) {
+                    let label = p.name.clone().unwrap_or_default();
+                    if label.trim().is_empty() {
+                        out.push(issue("warn", Some(n), format!("{name}: option {} has no name", p.id)));
+                    }
+                    if !wired_out(w, &n.id, &p.id) {
+                        out.push(issue("warn", Some(n), format!("{name}: answer {} ({}) leads nowhere", p.id, label)));
+                    }
+                }
+            }
             Kind::Gate if !wired_in(w, &n.id, "on") => {
                 out.push(issue("warn", Some(n), format!("{name}: nothing is connected to \"on\", so it never opens")));
             }
@@ -89,7 +103,7 @@ pub fn check(w: &Workflow) -> Vec<Issue> {
         }
         // Inputs a node needs in order to ever do anything.
         let needs: Vec<&str> = match n.kind {
-            Kind::Task | Kind::Decision => n.ins.iter().filter(|p| p.ty != PType::Bool).map(|p| p.id.as_str()).collect(),
+            Kind::Task | Kind::Decision | Kind::Ai => n.ins.iter().filter(|p| p.ty != PType::Bool).map(|p| p.id.as_str()).collect(),
             Kind::Run => vec![],
             _ => n.ins.iter().filter(|p| p.id != "on").map(|p| p.id.as_str()).collect(),
         };
