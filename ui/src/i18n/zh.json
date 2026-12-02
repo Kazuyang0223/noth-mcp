@@ -190,5 +190,14 @@
   "llm.reasoning": "推理",
   "llm.reasoningHint": "开启：模型会先思考再回答（较慢）。推理显示在这里，不会出现在运行聊天中。",
   "llm.lastReasoning": "上次的推理",
-  "llm.show": "显示"
+  "llm.show": "显示",
+  "chat.openInChat": "在聊天中打开",
+  "chat.runNow": "运行（使用此节点的值和文件）",
+  "chat.runEmpty": "发送消息（和文件）即可启动此运行节点。输出节点显示的结果会出现在这里。",
+  "chat.attach": "添加附件",
+  "chat.runPlaceholder": "发送到流程的消息…（Enter 发送，Shift+Enter 换行）",
+  "chat.send": "发送",
+  "run.files": "文件",
+  "run.addFile": "添加文件",
+  "run.filesHint": "每次运行时与此节点的值一起发送（文本、PDF、Word、图片）。"
 }

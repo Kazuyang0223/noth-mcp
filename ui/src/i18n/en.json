@@ -190,5 +190,14 @@
   "llm.reasoning": "Reasoning",
   "llm.reasoningHint": "ON: the model thinks before answering (slower). The reasoning shows here, not in the run chat.",
   "llm.lastReasoning": "Last reasoning",
-  "llm.show": "Show"
+  "llm.show": "Show",
+  "chat.openInChat": "Open in chat",
+  "chat.runNow": "Run (with this node's value and files)",
+  "chat.runEmpty": "Send a message (and files) to start this Run node. What Output nodes show appears here.",
+  "chat.attach": "Attach files",
+  "chat.runPlaceholder": "Message to send into the flow… (Enter to send, Shift+Enter for a new line)",
+  "chat.send": "Send",
+  "run.files": "Files",
+  "run.addFile": "Add file",
+  "run.filesHint": "Sent with this node's value each time it runs (text, PDF, Word, images)."
 }

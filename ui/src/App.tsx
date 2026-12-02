@@ -5,6 +5,7 @@ import { api, onAiRequest, onFileChanged } from "./api";
 import { startModel } from "./aimodel";
 import { startLlm } from "./llm";
 import { AddModel } from "./panels/AddModel";
+import { RunChat } from "./panels/RunChat";
 import { Canvas } from "./canvas/Canvas";
 import { boot, externalChange, leaveForClose, newFile, openFile, save, saveAs } from "./file";
 import { useDoc } from "./model/doc";
@@ -110,6 +111,7 @@ export function App() {
         <div className="main">
           <Canvas />
           <Detail />
+          <RunChat />
         </div>
         {panel === "settings" && <Settings />}
         {panel === "mcp" && <McpSetup />}

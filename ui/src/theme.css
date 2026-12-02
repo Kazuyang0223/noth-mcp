@@ -445,3 +445,27 @@ h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .mr-fit.f-toobig { color: var(--err); }
 .reasoning summary { cursor: pointer; color: var(--muted); font-size: 12px; }
 .reasoning pre { white-space: pre-wrap; font: 12px/1.5 var(--font); color: var(--muted); max-height: 200px; overflow: auto; margin: 6px 0 0; }
+
+/* ---- Run chat (right) ---- */
+.chatbtn { border: 0; width: 26px; height: 22px; border-radius: 7px; cursor: pointer; font-size: 11px; background: var(--surface-2); flex: none; margin-left: 4px; }
+.chatbtn:hover { background: var(--line-2); }
+.runchat {
+  position: absolute; top: 0; right: 0; bottom: 0; width: 360px; z-index: 20;
+  display: flex; flex-direction: column; background: rgba(13, 11, 18, 0.92); backdrop-filter: blur(16px);
+  border-left: 1px solid var(--line);
+}
+.runchat header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.rc-title { font-weight: 600; }
+.rc-list { flex: 1; overflow: auto; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+.rc-empty { color: var(--muted); font-size: 12px; text-align: center; margin-top: 30%; padding: 0 16px; line-height: 1.6; }
+.bubble { max-width: 86%; padding: 8px 11px; border-radius: 14px; font-size: 13px; line-height: 1.5; }
+.bubble.user { align-self: flex-end; background: var(--accent-fill); color: #fff; border-bottom-right-radius: 4px; }
+.bubble.out { align-self: flex-start; background: var(--surface-2); border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+.btext { white-space: pre-wrap; word-break: break-word; }
+.bfiles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; font-size: 11px; opacity: 0.85; }
+.rc-att { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 12px 6px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; background: var(--surface-2); border: 1px solid var(--line-2); border-radius: 999px; padding: 2px 8px; }
+.chip button { border: 0; background: transparent; color: var(--muted); cursor: pointer; font-size: 10px; }
+.rc-input { display: flex; gap: 6px; align-items: flex-end; padding: 10px 12px; border-top: 1px solid var(--line); }
+.rc-input .textarea { flex: 1; min-height: 40px; max-height: 140px; resize: none; }
+.file-path { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }

@@ -190,5 +190,14 @@
   "llm.reasoning": "推論",
   "llm.reasoningHint": "ON：答える前に考えます（遅くなります）。推論はここに表示し、実行チャットには出しません。",
   "llm.lastReasoning": "直前の推論",
-  "llm.show": "表示"
+  "llm.show": "表示",
+  "chat.openInChat": "チャットで開く",
+  "chat.runNow": "実行（このノードの値とファイルで）",
+  "chat.runEmpty": "メッセージ（とファイル）を送ると、この実行ノードが動きます。出力ノードが表示した結果がここに出ます。",
+  "chat.attach": "ファイルを添付",
+  "chat.runPlaceholder": "フローに送るメッセージ…（Enterで送信、Shift+Enterで改行）",
+  "chat.send": "送信",
+  "run.files": "ファイル",
+  "run.addFile": "ファイルを追加",
+  "run.filesHint": "実行するたびに、このノードの値と一緒に送ります（文字・PDF・Word・画像）。"
 }

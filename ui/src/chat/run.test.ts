@@ -1,0 +1,58 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../api", () => ({ api: { readAttachment: vi.fn(async (p: string) => ({ name: p.split("/").pop(), kind: "text", text: `body of ${p}` })) } }));
+
+import { addNode, connect, patchNode, useDoc } from "../model/doc";
+import type { Workflow } from "../model/types";
+import { EDGE_MS } from "../sim/engine";
+import { useSim } from "../sim/useSim";
+import { fireRun, useRunChat } from "./run";
+
+function flow(): Workflow {
+  let w: Workflow = { noth: 2, name: "t", nodes: [], edges: [] };
+  for (const k of ["run", "output", "run"] as const) w = addNode(w, k, [0, 0]);
+  w = patchNode(w, "n1", { value: "default", files: ["C:/a/notes.txt"] });
+  w = connect(w, ["n1", "o1"], ["n2", "i1"]);
+  return w;
+}
+const ticks = (w: Workflow, ms: number) => { for (let t = 0; t < ms; t += 50) useSim.getState().tick(w, 50); };
+
+describe("run chat", () => {
+  beforeEach(() => {
+    const w = flow();
+    useDoc.setState({ wf: w });
+    useSim.getState().reset(w);
+    useRunChat.getState().close();
+  });
+
+  it("send fires the bound run node with the text, the node's files and the attachments", async () => {
+    const spy = vi.spyOn(useSim.getState(), "fire");
+    useRunChat.getState().open("n1");
+    await useRunChat.getState().send("hello", [{ name: "x.md", kind: "text", text: "x" }]);
+    const b = useRunChat.getState().bubbles;
+    expect(b[0]).toMatchObject({ from: "user", text: "hello", files: ["x.md"] });
+    const input = spy.mock.calls[0][2]!;
+    expect(input.text).toBe("hello");
+    expect(input.att!.map((a) => a.name)).toEqual(["notes.txt", "x.md"]);
+    spy.mockRestore();
+  });
+
+  it("values shown by Output nodes become chat bubbles, in order", async () => {
+    const w = flow();
+    useRunChat.getState().open("n1");
+    await useRunChat.getState().send("one", []);
+    ticks(w, EDGE_MS + 100);
+    await fireRun("n1", "two");
+    ticks(w, EDGE_MS + 100);
+    expect(useRunChat.getState().bubbles.filter((x) => x.from === "out").map((x) => x.text)).toEqual(["one", "two"]);
+  });
+
+  it("closing clears the binding; opening another run node rebinds and starts fresh", () => {
+    useRunChat.getState().open("n1");
+    useRunChat.setState({ bubbles: [{ id: 1, from: "user", text: "x" }] });
+    useRunChat.getState().open("n3");
+    expect(useRunChat.getState()).toMatchObject({ runId: "n3", bubbles: [] });
+    useRunChat.getState().close();
+    expect(useRunChat.getState().runId).toBeNull();
+  });
+});
