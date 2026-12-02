@@ -20,12 +20,12 @@ pub fn prompt(state: &str, question: &str, opts: &[Opt]) -> String {
         if means.is_empty() {
             list += &format!("{}) {}\n", letter(i), o.name.trim());
         } else {
-            list += &format!("{}) {}: {}\n", letter(i), o.name.trim(), means);
+            list += &format!("{}) {} (choose when: {})\n", letter(i), o.name.trim(), means);
         }
     }
     format!(
-        "<|im_start|>system\nYou judge a state and answer a question about it by picking one option. \
-Reply with the option letter only.<|im_end|>\n<|im_start|>user\nState:\n{}\n\nQuestion: {}\n\nOptions:\n{list}\
+        "<|im_start|>system\nYou are a careful classifier. Read the state, then answer the question by picking the \
+single option whose \"choose when\" description fits the state best. Reply with the option letter only.<|im_end|>\n<|im_start|>user\nState:\n{}\n\nQuestion: {}\n\nOptions:\n{list}\
 Answer with the letter only.<|im_end|>\n<|im_start|>assistant\n",
         state.trim(),
         question.trim()
@@ -68,7 +68,7 @@ mod tests {
     #[test]
     fn prompt_lists_letters() {
         let p = prompt("My payout failed", "Which team?", &[o("billing", "Payments"), o("sales", "")]);
-        assert!(p.contains("A) billing: Payments"), "{p}");
+        assert!(p.contains("A) billing (choose when: Payments)"), "{p}");
         assert!(p.contains("B) sales"), "{p}");
         assert!(p.contains("My payout failed") && p.contains("Which team?"), "{p}");
         assert!(p.ends_with("<|im_start|>assistant\n"), "{p}");
