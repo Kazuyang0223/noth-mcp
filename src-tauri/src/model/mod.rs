@@ -1,6 +1,7 @@
 //! Local models: the Decisions model and Local LLMs, one shared llama.cpp runtime (CPU / Vulkan / CUDA),
 //! one model loaded at a time, one queue for every question.
 pub mod catalog;
+pub mod chat;
 pub mod decide;
 pub mod install;
 pub mod pins;
@@ -273,4 +274,26 @@ pub fn runtime_set(app: AppHandle, m: State<'_, Arc<Model>>, backend: Backend) -
         return Ok(());
     }
     start_job(app, m.inner(), format!("runtime-{}", backend.name()), Job { runtime: Some(backend), model: None }, |_| Ok(()))
+}
+
+/// One chat turn with a Local LLM (LLM nodes and NOTH Chat). Waits its turn in the shared queue.
+#[tauri::command]
+pub async fn llm_chat(
+    m: State<'_, Arc<Model>>,
+    model: String,
+    messages: Vec<serde_json::Value>,
+    think: Option<bool>,
+    tools: Option<Vec<serde_json::Value>>,
+    keep: Option<bool>,
+) -> R<chat::Reply> {
+    let m = m.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || m.chat(&model, &messages, think, &tools.unwrap_or_default(), keep.unwrap_or(false)))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+/// Read an attached file (text, PDF, Word, image).
+#[tauri::command]
+pub async fn read_attachment(path: String) -> R<crate::attach::Att> {
+    tauri::async_runtime::spawn_blocking(move || crate::attach::read(std::path::Path::new(&path))).await.map_err(|e| e.to_string())?
 }

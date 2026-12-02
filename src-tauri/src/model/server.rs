@@ -89,6 +89,28 @@ impl Model {
         Ok(port)
     }
 
+    /// Local LLM chat turn. `think` is ignored for models that cannot switch reasoning.
+    pub fn chat(&self, id: &str, messages: &[Value], think: Option<bool>, tools: &[Value], keep: bool) -> Result<super::chat::Reply, String> {
+        let root = self.root();
+        let s = state::load(&root);
+        let e = super::catalog::entry(id).ok_or_else(|| format!("unknown model {id}"))?;
+        if !(s.installed.iter().any(|x| x == id) && state::model_ready(&root, id)) {
+            return Err(format!("{} is not installed", e.name));
+        }
+        if !s.llm_on {
+            return Err("Local LLM is OFF".into());
+        }
+        let body = super::chat::body(messages, think.filter(|_| e.think), tools);
+        self.run(id, keep, |port| {
+            let v: Value = match ureq::post(&format!("http://127.0.0.1:{port}/v1/chat/completions")).timeout(Duration::from_secs(900)).send_json(body) {
+                Ok(r) => r.into_json().map_err(|e| e.to_string())?,
+                Err(ureq::Error::Status(_, r)) => r.into_json().unwrap_or(Value::Null),
+                Err(e) => return Err(format!("the model did not answer: {e}")),
+            };
+            super::chat::parse_reply(&v)
+        })
+    }
+
     /// Decisions model: probability of each option.
     pub fn decide(&self, st: &str, question: &str, opts: &[Opt], keep: bool) -> Result<Vec<f64>, String> {
         if opts.is_empty() || opts.len() > 10 {
