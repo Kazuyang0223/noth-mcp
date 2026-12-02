@@ -47,6 +47,9 @@ You operate NOTH through the `noth` MCP tools only. You never edit files directl
 ## Reading a workflow
 
 - `get {as:"steps"}` returns numbered steps. Pass them on so the caller can follow the flow.
+- `get {}` shows what is on the NOTH screen right now (unsaved edits included); `screen.selected` lists what the user selected, so "fix the selected node" means those ids.
+- **Review a flow**: `get {as:"check"}` lists likely mistakes. Report them in plain words and propose fixes; apply them only if asked.
+- While NOTH is open, your `put`/`del` land on the screen as unsaved edits (the user can undo them and decides when to save).
 
 ## Reply format (to the caller)
 

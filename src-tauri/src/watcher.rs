@@ -81,3 +81,25 @@ impl FileWatch {
         self.cur.lock().unwrap().last = text;
     }
 }
+
+/// Watches `<home>/inbox` for edits the AI sent through MCP and hands them to the UI as `ai-request`.
+pub fn start_inbox(app: AppHandle, home: PathBuf) {
+    let dir = home.join("inbox");
+    let _ = std::fs::create_dir_all(&dir);
+    // Requests left over from an earlier session are stale: their senders have given up.
+    let _ = noth_core::live::take_requests(&home);
+    std::thread::spawn(move || {
+        let (tx, rx) = mpsc::channel::<notify::Result<notify::Event>>();
+        let Ok(mut w) = notify::recommended_watcher(tx) else { return };
+        if w.watch(&dir, RecursiveMode::NonRecursive).is_err() {
+            return;
+        }
+        loop {
+            let Ok(_) = rx.recv() else { return };
+            while rx.recv_timeout(Duration::from_millis(30)).is_ok() {}
+            for r in noth_core::live::take_requests(&home) {
+                let _ = app.emit("ai-request", r);
+            }
+        }
+    });
+}

@@ -1,6 +1,9 @@
 //! The 4 NOTH tools. Kept terse on purpose: every byte here is read by the AI each session.
 use noth_core::edit::{del, put, PutReq};
+use noth_core::check::check;
 use noth_core::file::{self, home, load, mutate, new_untitled, save, set_current, state};
+use noth_core::live::{read_live, send_request, wait_reply, Live};
+use std::time::Duration;
 use noth_core::model::Workflow;
 use noth_core::steps::steps;
 use noth_core::NothError;
@@ -13,9 +16,9 @@ pub fn list() -> Value {
     json!([
         { "name": "file", "description": "Workflow file. op=cur|open|new|recent. Default target: the file open in NOTH",
           "inputSchema": obj(json!({ "op": { "enum": ["cur", "open", "new", "recent"] }, "path": s("string"), "name": s("string") }), &["op"]) },
-        { "name": "get", "description": "Workflow (no display fields). id=one node+its edges. as=\"steps\": numbered reading + how to follow",
-          "inputSchema": obj(json!({ "id": s("string"), "as": { "enum": ["steps"] } }), &[]) },
-        { "name": "put", "description": "Add/update. node{id|ref,kind:task|decision|and|or|not|xor|nor|nand|xnor|gate|emit|pulse|memory|run|stop,title,do,mode:all|match,in[],out[]{id,type:sig|bool,when[],value},rules[]{when[],out,send},cases[],value,after:[ref|id]} edge{id?,from:[node|ref,port],to:[node|ref,port],color} frame{id|ref,name,note,nodes:[ref|id]} (frame = named group, e.g. Frontend)",
+        { "name": "get", "description": "What NOTH shows now (unsaved edits + selection), else the file. id=one node+its edges. as=\"steps\": numbered reading + how to follow. as=\"check\": likely mistakes",
+          "inputSchema": obj(json!({ "id": s("string"), "as": { "enum": ["steps", "check"] } }), &[]) },
+        { "name": "put", "description": "Add/update (applied to the NOTH screen as an unsaved, undoable edit when it is open). node{id|ref,kind:task|decision|and|or|not|xor|nor|nand|xnor|gate|emit|pulse|memory|run|stop,title,do,mode:all|match,in[],out[]{id,type:sig|bool,when[],value},rules[]{when[],out,send},cases[],value,after:[ref|id]} edge{id?,from:[node|ref,port],to:[node|ref,port],color} frame{id|ref,name,note,nodes:[ref|id]} (frame = named group, e.g. Frontend)",
           "inputSchema": obj(json!({ "nodes": s("array"), "edges": s("array"), "frames": s("array") }), &[]) },
         { "name": "del", "description": "Delete nodes, edges, frames or ports (\"node.port\"); attached edges go too",
           "inputSchema": obj(json!({ "ids": {} }), &["ids"]) }
@@ -85,14 +88,38 @@ impl Ctx {
         Ok(p)
     }
 
+    /// What NOTH is showing, when it is open on the file we target (or we have not picked another file).
+    fn screen(&self) -> Option<Live> {
+        let l = read_live(&self.home).filter(|l| l.fresh())?;
+        match &self.path {
+            Some(p) if !p.to_string_lossy().eq_ignore_ascii_case(&l.path) => None,
+            _ => Some(l),
+        }
+    }
+
+    /// Send an edit to the NOTH screen and wait for its answer.
+    fn to_screen(&self, op: &str, args: &Value) -> R {
+        let id = send_request(&self.home, op, args.clone())?;
+        wait_reply(&self.home, &id, Duration::from_secs(8))
+    }
+
     pub fn call(&mut self, name: &str, a: &Value) -> R {
         match name {
             "file" => self.file(a),
             "get" => {
-                let p = self.target()?;
-                let w = load(&p)?;
-                if a.get("as").and_then(|v| v.as_str()) == Some("steps") {
-                    return Ok(json!({ "steps": steps(&w), "how": noth_core::how::HOW_TO_FOLLOW }));
+                let live = self.screen();
+                let w = match &live {
+                    Some(l) => l.wf.clone(),
+                    None => load(&self.target()?)?,
+                };
+                let source = if live.is_some() { "screen" } else { "file" };
+                match a.get("as").and_then(|v| v.as_str()) {
+                    Some("steps") => return Ok(json!({ "steps": steps(&w), "how": noth_core::how::HOW_TO_FOLLOW, "source": source })),
+                    Some("check") => {
+                        let issues = check(&w);
+                        return Ok(json!({ "issues": issues, "ok": issues.iter().all(|i| i.level != "error"), "source": source }));
+                    }
+                    _ => {}
                 }
                 if let Some(id) = a.get("id").and_then(|v| v.as_str()) {
                     let n = w.node(id).ok_or_else(|| NothError::NotFound(format!("node {id}")))?;
@@ -106,16 +133,26 @@ impl Ctx {
                         .collect();
                     return Ok(json!({ "node": nv, "edges": edges }));
                 }
-                Ok(lean(&w))
+                let mut v = lean(&w);
+                if let (Some(l), Some(o)) = (&live, v.as_object_mut()) {
+                    o.insert("screen".into(), json!({ "path": l.path, "unsaved": l.dirty, "selected": l.selected }));
+                }
+                Ok(v)
             }
             "put" => {
-                let req: PutReq = serde_json::from_value(a.clone())?;
+                let req: PutReq = serde_json::from_value(a.clone())?; // reject bad input before anything is sent
+                if self.screen().is_some() {
+                    return self.to_screen("put", a);
+                }
                 let p = self.target()?;
                 let ids = mutate(&p, |w| put(w, req))?;
                 Ok(json!({ "ids": ids }))
             }
             "del" => {
                 let ids = ids_of(a.get("ids").unwrap_or(&Value::Null))?;
+                if self.screen().is_some() {
+                    return self.to_screen("del", &json!({ "ids": ids }));
+                }
                 let p = self.target()?;
                 let removed = mutate(&p, |w| del(w, &ids))?;
                 Ok(json!({ "removed": removed }))
@@ -127,9 +164,12 @@ impl Ctx {
     fn file(&mut self, a: &Value) -> R {
         match arg_str(a, "op")? {
             "cur" => {
+                if let Some(l) = self.screen() {
+                    return Ok(json!({ "path": l.path, "name": l.wf.name, "open_in_noth": true, "unsaved": l.dirty }));
+                }
                 let p = self.target()?;
                 let w = load(&p)?;
-                Ok(json!({ "path": p, "name": w.name }))
+                Ok(json!({ "path": p, "name": w.name, "open_in_noth": false }))
             }
             "recent" => Ok(json!(state(&self.home).recent)),
             "open" => {

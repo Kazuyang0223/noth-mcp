@@ -160,3 +160,16 @@ describe("task wiring (match mode)", () => {
     expect(m.taskCaseList(w.nodes[0])).toEqual(["ok"]);
   });
 });
+
+describe("AI edits on screen", () => {
+  it("are unsaved and can be undone", async () => {
+    const m = await import("./doc");
+    m.useDoc.getState().load({ path: "x.json", wf: { noth: 2, name: "a", nodes: [], edges: [] }, untitled: false, recent: [] });
+    const next = m.addNode(m.useDoc.getState().wf, "task", [0, 0]);
+    m.useDoc.getState().aiEdit(next);
+    expect(m.useDoc.getState().dirty).toBe(true);
+    expect(m.useDoc.getState().aiTouched.ids).toEqual(["n1"]);
+    m.useDoc.getState().undo();
+    expect(m.useDoc.getState().wf.nodes).toEqual([]);
+  });
+});

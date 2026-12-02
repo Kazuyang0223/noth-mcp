@@ -18,7 +18,7 @@ edges and nodes lighting up, so you can check the logic before an AI uses it. It
 
 ## 1. Install
 
-Run `installer/NOTH_0.2.5_x64-setup.exe` (Windows x64). It installs for the current user, without admin rights,
+Run `installer/NOTH_0.2.6_x64-setup.exe` (Windows x64). It installs for the current user, without admin rights,
 into `%LOCALAPPDATA%\NOTH\`:
 
 - `NOTH.exe`: the editor
@@ -33,10 +33,10 @@ Open **File → Connect an AI (MCP)** and copy the path or command shown there.
 - **Claude Code:** `claude mcp add --scope user noth -- "<path to noth-mcp.exe>"`
 - **Claude Desktop:** add `{ "mcpServers": { "noth": { "command": "<path>" } } }` to `claude_desktop_config.json`.
 
-By default the AI works on **the file open in NOTH**. Changes the AI makes appear immediately and flash purple.
-If you have unsaved edits, NOTH merges both sets of changes. When you and the AI changed the same field of the
-same node, the AI's value wins. A node the AI deletes disappears. The AI's changes are already saved in the file,
-so only your own edits remain "unsaved".
+By default the AI works on **what NOTH has open**. It reads the screen exactly as you see it, including unsaved
+edits and the nodes you selected, so you can say "check the flow I drew" or "fix the selected node". While NOTH is
+open, the AI's edits are applied to the screen as **unsaved** changes and flash purple: undo them with Ctrl+Z, and
+save when you are happy. When NOTH is closed, the AI edits the file directly.
 
 The ready-made Claude Code agent `agents/noth-workflow.md` builds and edits workflows for you. Copy it to
 `%USERPROFILE%\.claude\agents\`.
@@ -120,7 +120,8 @@ The ready-made Claude Code agent `agents/noth-workflow.md` builds and edits work
 | | `op:"open", path` | Targets an existing workflow file (and makes it current) |
 | | `op:"new", path?, name?` | Creates a workflow (untitled if `path` is omitted) |
 | | `op:"recent"` | The 5 most recent files |
-| `get` | — | The workflow, without `howToFollow`, `pos`, `color` or `via` |
+| `get` | — | What NOTH shows now (unsaved edits included) with `screen: {path, unsaved, selected}`; the file when NOTH is closed. Without `howToFollow`, `pos`, `color` or `via` |
+| | `as:"check"` | `{issues:[{level, node, msg}], ok}`: likely mistakes (no run node, unreachable nodes, tasks without instructions, decision values not wired, outputs leading nowhere…) |
 | | `id` | `{node, edges}` for one node |
 | | `as:"steps"` | `{steps, how}`: a numbered top-down reading of the flow, plus the how-to-follow text |
 | `put` | `nodes[]`, `edges[]` | Add or update (all or nothing). A new node: `{ref, kind?, title, do, mode, in, out, rules, value, pos, after:[ref\|id]}`, where kind defaults to `task`, and `after` adds a signal edge from that node's first output. Update: `{id, …fields}`. A new edge: `{from:[node\|ref, port], to:[node\|ref, port], color?}`. Update an edge: `{id, color?, via?}`. Returns `{ids:{ref:id}}` |
@@ -166,7 +167,7 @@ AIはファイルを直接読むか、同梱のMCPサーバー経由で読み、
 
 ## 1. インストール
 
-`installer/NOTH_0.2.5_x64-setup.exe` を実行します。管理者権限は要りません。`%LOCALAPPDATA%\NOTH\` に次の2つが入ります。
+`installer/NOTH_0.2.6_x64-setup.exe` を実行します。管理者権限は要りません。`%LOCALAPPDATA%\NOTH\` に次の2つが入ります。
 
 - `NOTH.exe`：エディタ本体
 - `noth-mcp.exe`：AIクライアントが起動するMCPサーバー
@@ -180,7 +181,7 @@ AIはファイルを直接読むか、同梱のMCPサーバー経由で読み、
 - **Claude Code：** `claude mcp add --scope user noth -- "<noth-mcp.exe のパス>"`
 - **Claude Desktop：** `claude_desktop_config.json` に `{ "mcpServers": { "noth": { "command": "<パス>" } } }` を追加します。
 
-AIは、ふだんは**NOTHで開いているファイル**を編集します。AIの変更はすぐ画面に反映され、そのノードが紫に光ります。
+AIは、ふだんは**NOTHで開いている画面**を読みます。未保存の編集や選択中のノードも含めて、あなたが見ているとおりに読めるので、「描いたフローに不具合がないか確認して」「選んだノードを直して」と頼めます。NOTHを開いている間のAIの修正は**未保存の変更**として画面に入り、紫に光ります。Ctrl+Zで戻せて、保存するかはあなたが決めます（NOTHを閉じているときはファイルを直接編集します）。
 あなたに未保存の編集があっても、両方の変更がマージされます。同じノードの同じ項目を両方が変えていた場合は、AIの値が優先されます。
 AIが削除したノードは消えます。
 

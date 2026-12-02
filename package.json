@@ -1,7 +1,7 @@
 {
   "name": "noth",
   "private": true,
-  "version": "0.2.5",
+  "version": "0.2.6",
   "type": "module",
   "scripts": {
     "dev:ui": "vite --config ui/vite.config.ts",
