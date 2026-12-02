@@ -1,5 +1,5 @@
 //! Structural rules shared with the UI (see `schema/rule-cases.json`).
-use crate::model::{AiMode, Kind, Node, PType, Workflow, VERSION};
+use crate::model::{AiMode, Kind, Node, PType, Workflow, IMAGE_FORMATS, IMAGE_QUALITIES, IMAGE_RATIOS, VERSION};
 use crate::{NothError, Result};
 use serde_json::Value;
 use std::collections::HashSet;
@@ -121,6 +121,30 @@ pub fn validate(w: &Workflow) -> Result<()> {
         ai_rules(n)?;
         if n.llm.is_some() != (n.kind == Kind::Llm) {
             return Err(bad(format!("node {}: llm settings belong to llm nodes only (and llm nodes need them)", n.id)));
+        }
+        if n.image.is_some() != (n.kind == Kind::Image) {
+            return Err(bad(format!("node {}: image settings belong to image nodes only (and image nodes need them)", n.id)));
+        }
+        if let Some(c) = &n.image {
+            let id = &n.id;
+            if !IMAGE_RATIOS.contains(&c.ratio.as_str()) {
+                return Err(bad(format!("node {id}: image ratio must be one of {}", IMAGE_RATIOS.join(", "))));
+            }
+            if !IMAGE_QUALITIES.contains(&c.quality.as_str()) {
+                return Err(bad(format!("node {id}: image quality must be one of {}", IMAGE_QUALITIES.join(", "))));
+            }
+            if !IMAGE_FORMATS.contains(&c.format.as_str()) {
+                return Err(bad(format!("node {id}: image format must be one of {}", IMAGE_FORMATS.join(", "))));
+            }
+            if !(1..=4).contains(&c.count) {
+                return Err(bad(format!("node {id}: image count must be 1 to 4")));
+            }
+            if c.jpeg_quality.is_some_and(|q| !(1..=100).contains(&q)) {
+                return Err(bad(format!("node {id}: image jpeg_quality must be 1 to 100")));
+            }
+            if c.strength.is_some_and(|s| !(0.0..=1.0).contains(&s)) {
+                return Err(bad(format!("node {id}: image strength must be between 0 and 1")));
+            }
         }
         if !n.files.is_empty() && n.kind != Kind::Run {
             return Err(bad(format!("node {}: only run nodes have files", n.id)));

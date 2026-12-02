@@ -100,6 +100,9 @@ pub fn steps(w: &Workflow) -> String {
                 if n.kind == Kind::Llm {
                     parts.push("do the instructions with the received value; send your answer".into());
                 }
+                if n.kind == Kind::Image {
+                    parts.push("make an image from the instructions and the received value (or describe it); send it".into());
+                }
                 for p in &n.outs {
                     let to = targets(n, &p.id, i);
                     if to.is_empty() {
