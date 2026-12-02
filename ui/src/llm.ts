@@ -78,10 +78,10 @@ export function startLlm() {
   started = true;
   useLlm.getState().refresh().catch(() => undefined);
   listen<{ what: string; done: number; total: number }>("model-progress", (e) => {
-    if (e.payload.what !== "decisions") useLlm.setState({ installing: e.payload });
+    if (e.payload.what !== "decisions" && !e.payload.what.startsWith("image:")) useLlm.setState({ installing: e.payload });
   });
   listen<{ what: string; ok: boolean; err?: string }>("model-done", (e) => {
-    if (e.payload.what === "decisions") return;
+    if (e.payload.what === "decisions" || e.payload.what.startsWith("image:")) return;
     useLlm.setState({ installing: null });
     const t = useStore.getState().toast;
     const name = modelName(useLlm.getState().catalog, e.payload.what);

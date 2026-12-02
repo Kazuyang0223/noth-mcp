@@ -213,5 +213,11 @@
   "palette.ai": "Local AI",
   "chat.thinking": "思考中…",
   "nchat.placeholderShort": "询问 NOTH Chat",
-  "nchat.noModelShort": "NOTH Chat（添加 Local LLM 后可用）"
+  "nchat.noModelShort": "NOTH Chat（添加 Local LLM 后可用）",
+  "kind.image": "生成图像",
+  "image.addTitle": "添加图像模型",
+  "image.confirmInstall": "安装 {name}？将下载约 {size} GB（如需要，包括图像运行时），生成图像时约占用 {mem} GB 内存。",
+  "image.avoidTag": "排除",
+  "image.onHint": "关闭后，生成图像节点不生成图像，只传递说明。",
+  "image.upscaler": "4K 放大模型"
 }

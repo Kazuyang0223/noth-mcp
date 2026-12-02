@@ -213,5 +213,11 @@
   "palette.ai": "Local AI",
   "chat.thinking": "考えています…",
   "nchat.placeholderShort": "NOTH Chat に聞く",
-  "nchat.noModelShort": "NOTH Chat（Local LLM を追加すると使えます）"
+  "nchat.noModelShort": "NOTH Chat（Local LLM を追加すると使えます）",
+  "kind.image": "画像生成",
+  "image.addTitle": "画像生成モデルを追加",
+  "image.confirmInstall": "{name} をインストールしますか？約{size}GBをダウンロードし（必要なら画像生成の本体も含みます）、画像を作る間は約{mem}GBのメモリを使います。",
+  "image.avoidTag": "除外指定",
+  "image.onHint": "OFFにすると、画像生成ノードは画像を作らずにメモを渡します。",
+  "image.upscaler": "4K 拡大モデル"
 }

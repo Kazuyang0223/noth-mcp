@@ -213,5 +213,11 @@
   "palette.ai": "Local AI",
   "chat.thinking": "Thinking…",
   "nchat.placeholderShort": "Ask NOTH Chat",
-  "nchat.noModelShort": "NOTH Chat (add a Local LLM to start)"
+  "nchat.noModelShort": "NOTH Chat (add a Local LLM to start)",
+  "kind.image": "Gen Image",
+  "image.addTitle": "Add an image model",
+  "image.confirmInstall": "Install {name}? About {size} GB will be downloaded (including the image runtime if needed), and it uses about {mem} GB of memory while making images.",
+  "image.avoidTag": "Avoid",
+  "image.onHint": "OFF: Gen Image nodes pass a note instead of making images.",
+  "image.upscaler": "4K upscaler"
 }

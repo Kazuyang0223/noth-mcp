@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { api, onAiRequest, onFileChanged } from "./api";
 import { startModel } from "./aimodel";
 import { startLlm } from "./llm";
+import { startImage } from "./image";
 import { AddModel } from "./panels/AddModel";
 import { RunChat } from "./panels/RunChat";
 import { NothChat } from "./panels/NothChat";
@@ -31,6 +32,7 @@ export function App() {
     bootOnce();
     startModel();
     startLlm();
+    startImage();
     const unFile = onFileChanged((c) => externalChange(c.path, c.wf));
     const win = getCurrentWindow();
     const unClose = win.onCloseRequested(async (e) => {

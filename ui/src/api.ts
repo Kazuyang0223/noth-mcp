@@ -3,6 +3,15 @@ import { listen } from "@tauri-apps/api/event";
 import type { Opened, Workflow } from "./model/types";
 import type { Att } from "./model/llm";
 
+export interface ImageRow {
+  id: string; name: string; download_gb: number; mem_gb: number; installed: boolean;
+  fit: "fast" | "fits" | "toobig"; recommended: boolean; negative: boolean; max_px: number;
+}
+export interface ImageStatus {
+  on: boolean; installed: string[]; runtime_ready: boolean; upscaler_ready: boolean;
+  installing: { what: string; done: number; total: number } | null;
+}
+export interface ImageProgress { node: string; image: number; count: number; step: number; steps: number }
 export type OnDelta = (reasoning: string, answer: string) => void;
 let streams = 0;
 
@@ -52,6 +61,19 @@ export const api = {
       stop();
     }
   },
+  imageCatalog: (ramGb?: number, vramGb?: number | null) => invoke<ImageRow[]>("image_catalog", { ramGb, vramGb: vramGb ?? undefined }),
+  imageStatus: () => invoke<ImageStatus>("image_status"),
+  imageInstallSize: (id: string, backend: "cpu" | "vulkan" | "cuda") => invoke<number>("image_install_size", { id, backend }),
+  imageInstall: (id: string, backend: "cpu" | "vulkan" | "cuda", vramGb: number | null) => invoke<void>("image_install", { id, backend, vramGb: vramGb ?? undefined }),
+  upscalerInstall: () => invoke<void>("upscaler_install"),
+  imageRemove: (id: string) => invoke<void>("image_remove", { id }),
+  imageSetOn: (on: boolean) => invoke<void>("image_set_on", { on }),
+  /** Make a Gen Image node's images; returns the files. Progress comes as "image-progress" events. */
+  imageGen: (node: string, cfg: unknown, prompt: string, imagePath: string | null, keep = false) =>
+    invoke<string[]>("image_gen", { node, cfg, prompt, imagePath: imagePath ?? undefined, keep }),
+  imageCancel: () => invoke<void>("image_cancel"),
+  saveFile: (from: string, to: string) => invoke<void>("save_file", { from, to }),
+  saveFiles: (from: string[], dir: string) => invoke<number>("save_files", { from, dir }),
   check: (wf: Workflow) => invoke<unknown[]>("wf_check", { wf }),
   readAttachment: (path: string) => invoke<Att>("read_attachment", { path }),
   modelDecide: (state: string, question: string, options: { name: string; means: string }[], keep = false) =>
