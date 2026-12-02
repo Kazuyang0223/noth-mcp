@@ -146,5 +146,6 @@
   "model.removeHint": "删除已下载的模型（约 2.5 GB）。",
   "model.confirmRemove": "从本机删除 Decisions model？",
   "kind.output": "输出",
-  "output.empty": "在此显示收到的值"
+  "output.empty": "在此显示收到的值",
+  "llm.passThrough": "Local LLM 不可用：LLM 节点将值原样传递。"
 }

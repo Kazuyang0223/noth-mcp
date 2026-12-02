@@ -20,8 +20,8 @@ export const api = {
   modelRemove: () => invoke<void>("model_remove"),
   modelSetOn: (on: boolean) => invoke<void>("model_set_on", { on }),
   /** Probability of each option, in order (English only). */
-  modelDecide: (state: string, question: string, options: { name: string; means: string }[]) =>
-    invoke<number[]>("model_decide", { state, question, options }),
+  modelDecide: (state: string, question: string, options: { name: string; means: string }[], keep = false) =>
+    invoke<number[]>("model_decide", { state, question, options, keep }),
 };
 
 export interface AiRequest { id: string; op: string; args: unknown }

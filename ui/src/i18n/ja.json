@@ -146,5 +146,6 @@
   "model.removeHint": "ダウンロードしたモデル（約2.5GB）を削除します。",
   "model.confirmRemove": "このパソコンから Decisions model を削除しますか？",
   "kind.output": "出力",
-  "output.empty": "届いた値をここに表示"
+  "output.empty": "届いた値をここに表示",
+  "llm.passThrough": "Local LLM が使えないため、LLM ノードは値をそのまま次へ渡します。"
 }

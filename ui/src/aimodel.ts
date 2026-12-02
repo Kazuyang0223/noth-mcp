@@ -19,9 +19,9 @@ interface ModelS {
 }
 
 /** Ask the model; the answer is the output to use. */
-export const askModel: Decider = async (n, value) => {
+export const askModel: Decider = async (n, value, keep) => {
   const opts = aiOptions(n).map((o) => ({ name: o.name, means: o.means }));
-  const probs = await api.modelDecide(value === null ? "" : String(value), n.ai?.question ?? "", opts);
+  const probs = await api.modelDecide(value === null ? "" : String(value), n.ai?.question ?? "", opts, keep);
   return pickOut(n, probs);
 };
 
