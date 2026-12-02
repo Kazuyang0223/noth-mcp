@@ -500,6 +500,12 @@ pub fn image_cancel(m: State<'_, Arc<Model>>) {
     m.cancel_images();
 }
 
+/// Write a code file the AI wrote to where the user chose.
+#[tauri::command]
+pub fn save_text(to: String, text: String) -> R<()> {
+    std::fs::write(&to, text).map_err(|e| e.to_string())
+}
+
 /// Copy a generated image to where the user chose.
 #[tauri::command]
 pub fn save_file(from: String, to: String) -> R<()> {

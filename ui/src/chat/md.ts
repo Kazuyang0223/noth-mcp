@@ -3,7 +3,7 @@ export type Span = { t: "text" | "b" | "code"; v: string };
 export type Block =
   | { t: "p"; v: string }
   | { t: "h"; v: string }
-  | { t: "pre"; v: string }
+  | { t: "pre"; v: string; lang?: string; name?: string }
   | { t: "ul"; items: string[] }
   | { t: "ol"; items: string[] };
 
@@ -26,9 +26,11 @@ export function blocks(text: string): Block[] {
   for (let i = 0; i < lines.length; i++) {
     const l = lines[i];
     if (l.trim().startsWith("```")) {
+      // The fence may name the language and a file: ```python main.py
+      const [lang, name] = l.trim().slice(3).trim().split(/\s+/);
       const code: string[] = [];
       for (i++; i < lines.length && !lines[i].trim().startsWith("```"); i++) code.push(lines[i]);
-      out.push({ t: "pre", v: code.join("\n") });
+      out.push({ t: "pre", v: code.join("\n"), ...(lang ? { lang } : {}), ...(name ? { name } : {}) });
       continue;
     }
     const h = /^#{1,4}\s+(.*)$/.exec(l);

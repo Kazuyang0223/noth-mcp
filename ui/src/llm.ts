@@ -33,8 +33,11 @@ const runNode: LlmRunner = async (n, value, att, keep) => {
   }
   llmBus.emit({ node: n.id, phase: "start", title: n.title || "LLM" });
   try {
-    const r = await api.llmChat(model, llmMessages(n, value, att, !!row?.vision), row?.think ? n.llm?.think ?? false : undefined, [], keep,
-      (rs) => { if (rs) llmBus.emit({ node: n.id, phase: "delta", r: rs }); });
+    const msgs = llmMessages(n, value, att, !!row?.vision);
+    const think = row?.think ? n.llm?.think ?? false : undefined;
+    const r = await api.llmChat(model, msgs, think, [], keep, (rs) => { if (rs) llmBus.emit({ node: n.id, phase: "delta", r: rs }); });
+    // Reasoning but no answer (the model stopped early): ask once more without reasoning.
+    if (!r.content.trim() && think) return (await api.llmChat(model, msgs, false, [], keep)).content;
     return r.content;
   } finally {
     llmBus.emit({ node: n.id, phase: "end" });

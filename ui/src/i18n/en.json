@@ -256,5 +256,15 @@
   "image.backendShared": "Same as your Local LLMs (change it in ⚙ Settings).",
   "sel.delete": "Delete {n} selected",
   "dl.title": "Downloading",
-  "chat.resize": "Drag to resize (double-click: reset)"
+  "chat.resize": "Drag to resize (double-click: reset)",
+  "nchat.noAnswer": "(The model wrote no answer. Try asking again.)",
+  "nchat.noAnswerEdited": "(The model changed the flow but wrote no answer. The changes are on the screen; Ctrl+Z undoes them.)",
+  "edit.cut": "Cut",
+  "edit.copy": "Copy",
+  "edit.paste": "Paste",
+  "edit.selectAll": "Select all",
+  "chat.reply": "Reply",
+  "chat.cancelReply": "Cancel reply",
+  "code.view": "View",
+  "code.lines": "{n} lines"
 }

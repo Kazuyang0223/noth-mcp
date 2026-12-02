@@ -73,6 +73,7 @@ export const api = {
     invoke<string[]>("image_gen", { node, cfg, prompt, image: image ?? undefined, keep }),
   imageCancel: () => invoke<void>("image_cancel"),
   saveFile: (from: string, to: string) => invoke<void>("save_file", { from, to }),
+  saveText: (to: string, text: string) => invoke<void>("save_text", { to, text }),
   saveFiles: (from: string[], dir: string) => invoke<number>("save_files", { from, dir }),
   check: (wf: Workflow) => invoke<unknown[]>("wf_check", { wf }),
   readAttachment: (path: string) => invoke<Att>("read_attachment", { path }),

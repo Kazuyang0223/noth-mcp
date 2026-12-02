@@ -18,6 +18,8 @@ import { tNow, useStore } from "./store";
 import { Confirm } from "./ui/Confirm";
 import { TitleBar } from "./ui/TitleBar";
 import { DownloadCard } from "./ui/DownloadCard";
+import { CodeViewer } from "./panels/CodeView";
+import { startEditMenu } from "./ui/editmenu";
 
 let booted: Promise<void> | null = null;
 /** Runs once even under StrictMode's double effects. */
@@ -34,6 +36,7 @@ export function App() {
     startModel();
     startLlm();
     startImage();
+    startEditMenu();
     const unFile = onFileChanged((c) => externalChange(c.path, c.wf));
     const win = getCurrentWindow();
     const unClose = win.onCloseRequested(async (e) => {
@@ -121,6 +124,7 @@ export function App() {
         {panel === "settings" && <Settings />}
         {panel === "mcp" && <McpSetup />}
         {panel === "addModel" && <AddModel />}
+        <CodeViewer />
         <Confirm />
         <div className="toasts">
           {toasts.map((x) => <div key={x.id} className={`toast${x.err ? " err" : ""}`}>{x.text}</div>)}
