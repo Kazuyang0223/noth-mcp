@@ -13,6 +13,7 @@ import { boardRows, D_ROW, WiringBoard } from "./DecisionBoard";
 import { useStore, useT } from "../store";
 import { Icon } from "../ui/Icon";
 import { KindIcon } from "../ui/KindIcon";
+import { useImageSrc } from "../panels/ImageGrid";
 
 export type CardData = { n: WNode; touched: boolean };
 export type CardNode = Node<CardData, "noth">;
@@ -150,6 +151,7 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
 
   const ai = n.kind === "ai";
   const out = n.kind === "output";
+  const shownImg = sim?.shown?.att?.find((a) => a.kind === "image");
   const llmN = n.kind === "llm";
   const imgN = n.kind === "image";
   return (
@@ -191,7 +193,7 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
       )}
       {out && (
         <div className="outval" title={sim?.shown ? show(sim.shown.v ?? "") : undefined}>
-          {sim?.shown ? <>
+          {shownImg ? <OutThumb a={shownImg} n={sim?.shown?.att?.filter((a) => a.kind === "image").length ?? 1} /> : sim?.shown ? <>
             <span className="outv">{sim.shown.v === null ? "—" : show(sim.shown.v)}</span>
             <span className="outn">×{sim.shown.n}</span>
           </> : <span className="muted">{t("output.empty")}</span>}
@@ -214,3 +216,14 @@ export const NodeCard = memo(function NodeCard({ id, data, selected }: NodeProps
     </div>
   );
 });
+
+/** An Output node that received images shows the first one small. */
+function OutThumb({ a, n }: { a: import("../model/llm").Att; n: number }) {
+  const src = useImageSrc(a);
+  return (
+    <>
+      {src ? <img className="img-thumb" src={src} alt={a.name} /> : <span className="muted">{a.name}</span>}
+      {n > 1 && <span className="outn">×{n}</span>}
+    </>
+  );
+}

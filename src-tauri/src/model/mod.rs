@@ -466,13 +466,14 @@ struct ImageProgress {
     steps: u32,
 }
 
-/// Make a Gen Image node's images. `image_path`: a picture to redraw from (when the node asks for it).
+/// Make a Gen Image node's images. `image`: a picture to redraw from (a data URL or a file path), when the node asks for it.
 /// Sends "image-progress" while it works; returns the image files (in the temp folder).
 #[tauri::command]
-pub async fn image_gen(app: AppHandle, m: State<'_, Arc<Model>>, node: String, cfg: image::ImageCfgIn, prompt: String, image_path: Option<String>, keep: Option<bool>) -> R<Vec<String>> {
+pub async fn image_gen(app: AppHandle, m: State<'_, Arc<Model>>, node: String, cfg: image::ImageCfgIn, prompt: String, image: Option<String>, keep: Option<bool>) -> R<Vec<String>> {
     let m = m.inner().clone();
     tauri::async_runtime::spawn_blocking(move || {
-        let init = match image_path {
+        let init = match image {
+            Some(d) if d.starts_with("data:") => Some(d),
             Some(p) => crate::attach::read_limit(std::path::Path::new(&p), None)?.data_url,
             None => None,
         };

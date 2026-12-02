@@ -7,7 +7,7 @@ import type { Workflow } from "../model/types";
 import { EDGE_MS } from "../sim/engine";
 import { useSim } from "../sim/useSim";
 import { llmBus } from "./live";
-import { fireRun, useRunChat } from "./run";
+import { fireRun, showOutput, useRunChat } from "./run";
 
 function flow(): Workflow {
   let w: Workflow = { noth: 2, name: "t", nodes: [], edges: [] };
@@ -54,6 +54,20 @@ describe("run chat", () => {
     expect(useRunChat.getState().bubbles.at(-1)).toMatchObject({ from: "llm", live: true });
     llmBus.emit({ node: "n9", phase: "end" });
     expect(useRunChat.getState().bubbles.length).toBe(0);
+  });
+
+  it("image progress shows on the step bubble", () => {
+    useRunChat.getState().open("n1");
+    llmBus.emit({ node: "n9", title: "Poster", phase: "start" });
+    llmBus.emit({ node: "n9", phase: "image", image: 1, count: 2, step: 3, steps: 8 });
+    expect(useRunChat.getState().bubbles.at(-1)).toMatchObject({ from: "llm", title: "Poster", progress: { image: 1, count: 2, step: 3, steps: 8 } });
+  });
+
+  it("an Output node's images become an image bubble", () => {
+    useRunChat.getState().open("n1");
+    const img = { name: "1.png", kind: "image" as const, path: "C:/tmp/1.png" };
+    showOutput({ node: "n2", value: "a cat", seq: 1, att: [img, { name: "x.txt", kind: "text" as const, text: "t" }] });
+    expect(useRunChat.getState().bubbles.at(-1)).toMatchObject({ from: "out", images: [img] });
   });
 
   it("values shown by Output nodes become chat bubbles, in order", async () => {

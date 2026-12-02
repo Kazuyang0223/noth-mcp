@@ -249,5 +249,6 @@
   "image.download": "ダウンロード",
   "image.saveAll": "全部保存",
   "image.saved": "{n}枚保存しました",
-  "image.noModelText": "（画像は作られませんでした：画像モデルがありません）"
+  "image.noModelText": "（画像は作られませんでした：画像モデルがありません）",
+  "image.passNote": "画像モデルが使えないため、画像生成ノードは画像の代わりにメモを渡します。"
 }

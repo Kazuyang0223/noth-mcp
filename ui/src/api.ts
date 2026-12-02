@@ -69,8 +69,8 @@ export const api = {
   imageRemove: (id: string) => invoke<void>("image_remove", { id }),
   imageSetOn: (on: boolean) => invoke<void>("image_set_on", { on }),
   /** Make a Gen Image node's images; returns the files. Progress comes as "image-progress" events. */
-  imageGen: (node: string, cfg: unknown, prompt: string, imagePath: string | null, keep = false) =>
-    invoke<string[]>("image_gen", { node, cfg, prompt, imagePath: imagePath ?? undefined, keep }),
+  imageGen: (node: string, cfg: unknown, prompt: string, image: string | null, keep = false) =>
+    invoke<string[]>("image_gen", { node, cfg, prompt, image: image ?? undefined, keep }),
   imageCancel: () => invoke<void>("image_cancel"),
   saveFile: (from: string, to: string) => invoke<void>("save_file", { from, to }),
   saveFiles: (from: string[], dir: string) => invoke<number>("save_files", { from, dir }),

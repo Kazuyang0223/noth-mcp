@@ -249,5 +249,6 @@
   "image.download": "Download",
   "image.saveAll": "Save all",
   "image.saved": "Saved {n} images",
-  "image.noModelText": "(image not generated: no image model)"
+  "image.noModelText": "(image not generated: no image model)",
+  "image.passNote": "No image model is available, so Gen Image nodes pass a note on instead of images."
 }

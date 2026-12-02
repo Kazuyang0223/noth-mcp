@@ -595,3 +595,26 @@ details.advanced { margin-top: 6px; }
 details.advanced > summary { cursor: pointer; color: var(--muted); font-size: 12px; padding: 4px 0; }
 .node .img-thumb { display: block; width: 100%; max-height: 120px; object-fit: cover; border-radius: 8px; margin-top: 6px; }
 .node .img-spec { display: inline-block; margin-right: 6px; color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
+
+/* generated images in the run chat */
+.gimgs { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.gimg-grid { display: grid; gap: 6px; width: 300px; max-width: 100%; }
+.gimg-grid.n1 { grid-template-columns: 1fr; }
+.gimg-grid.n2, .gimg-grid.n3, .gimg-grid.n4 { grid-template-columns: 1fr 1fr; }
+.gimg { position: relative; border-radius: 12px; overflow: hidden; background: rgba(255, 255, 255, 0.05); }
+.gimg-open { display: block; width: 100%; padding: 0; border: 0; background: none; cursor: zoom-in; }
+.gimg img { display: block; width: 100%; height: auto; }
+.gimg-wait { display: block; aspect-ratio: 1; animation: shimmer-bg 1.4s ease-in-out infinite; background: rgba(255, 255, 255, 0.06); }
+@keyframes shimmer-bg { 50% { background: rgba(255, 255, 255, 0.11); } }
+.gimg-dl { position: absolute; right: 6px; bottom: 6px; width: 28px; height: 28px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer;
+  background: rgba(10, 8, 14, 0.72); color: #fff; backdrop-filter: blur(8px); opacity: 0; transition: opacity 0.15s; }
+.gimg:hover .gimg-dl, .gimg-dl:focus-visible { opacity: 1; }
+.gimg-all { display: inline-flex; align-items: center; gap: 6px; }
+.lightbox { position: fixed; inset: 0; z-index: 200; background: rgba(0, 0, 0, 0.86); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; cursor: zoom-out; }
+.lightbox img { max-width: 100%; max-height: calc(100% - 64px); object-fit: contain; border-radius: 8px; cursor: default; }
+.lb-bar { display: flex; align-items: center; gap: 10px; cursor: default; }
+.lb-name { color: var(--muted); font-size: 12px; }
+.gen-progress { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--muted); padding: 2px 0 4px; }
+.gen-bar { height: 4px; width: 220px; border-radius: 2px; background: rgba(255, 255, 255, 0.08); overflow: hidden; }
+.gen-bar i { display: block; height: 100%; background: var(--cat-ai); transition: width 0.4s; }
+@media (prefers-reduced-motion: reduce) { .gimg-wait { animation: none; } .gen-bar i { transition: none; } }

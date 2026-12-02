@@ -27,6 +27,10 @@ const runNode: LlmRunner = async (n, value, att, keep) => {
   const model = n.llm?.model && s.installed.includes(n.llm.model) ? n.llm.model : s.installed[0];
   if (!model) throw new Error("no model");
   const row = s.catalog.find((c) => c.id === model);
+  // Images NOTH made (Gen Image) travel as files: read them for a model that can see.
+  if (row?.vision && att?.some((a) => a.kind === "image" && a.path && !a.data_url)) {
+    att = await Promise.all(att.map(async (a) => (a.kind === "image" && a.path && !a.data_url ? { ...a, data_url: (await api.readAttachment(a.path)).data_url } : a)));
+  }
   llmBus.emit({ node: n.id, phase: "start", title: n.title || "LLM" });
   try {
     const r = await api.llmChat(model, llmMessages(n, value, att, !!row?.vision), row?.think ? n.llm?.think ?? false : undefined, [], keep,

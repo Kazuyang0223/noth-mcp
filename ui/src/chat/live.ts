@@ -14,6 +14,7 @@ export const visibleText = (text: string) => text.split("<tool_call>")[0].trimEn
 export type LlmEvent =
   | { node: string; phase: "start"; title: string }
   | { node: string; phase: "delta"; r: string }
+  | { node: string; phase: "image"; image: number; count: number; step: number; steps: number }
   | { node: string; phase: "end" };
 
 const subs = new Set<(e: LlmEvent) => void>();

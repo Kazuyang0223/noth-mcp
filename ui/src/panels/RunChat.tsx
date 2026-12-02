@@ -8,6 +8,7 @@ import type { Att } from "../model/llm";
 import { useStore, useT } from "../store";
 import { Icon } from "../ui/Icon";
 import { Composer, FileCards, Md, Thinking } from "./ChatParts";
+import { ImageGrid } from "./ImageGrid";
 
 /** Ask for files; returns their paths. */
 export async function pickFilePaths(): Promise<string[]> {
@@ -33,7 +34,7 @@ export function RunChat() {
   const run = useDoc((s) => s.wf.nodes.find((n) => n.id === runId));
   const list = useRef<HTMLDivElement>(null);
   const last = bubbles.at(-1);
-  useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }); }, [bubbles.length, last?.reasoning]);
+  useEffect(() => { list.current?.scrollTo({ top: list.current.scrollHeight }); }, [bubbles.length, last?.reasoning, last?.progress?.image]);
   useEffect(() => { if (runId && !run) useRunChat.getState().close(); }, [runId, run]);
   if (!runId || !run) return null;
 
@@ -52,11 +53,17 @@ export function RunChat() {
           <div key={b.id} className="rc-step">
             <span className="rc-step-name">{b.title}</span>
             {b.reasoning ? <Thinking text={b.reasoning} live={!!b.live} label={t("nchat.reasoning")} />
-              : <div className="dots"><span /><span /><span /></div>}
+              : b.progress ? (
+                <div className="gen-progress">
+                  <span>{b.progress.steps ? t("image.working", { i: b.progress.image, n: b.progress.count, s: b.progress.step, t: b.progress.steps }) : t("image.finishing", { i: b.progress.image, n: b.progress.count })}</span>
+                  <div className="gen-bar"><i style={{ width: `${Math.round((((b.progress.image - 1) + (b.progress.steps ? b.progress.step / b.progress.steps : 0.9)) / Math.max(1, b.progress.count)) * 100)}%` }} /></div>
+                </div>
+              ) : <div className="dots"><span /><span /><span /></div>}
           </div>
         ) : (
           <div key={b.id} className={`bubble ${b.from}`}>
             {b.files && <FileCards files={b.files} />}
+            {b.images && <ImageGrid images={b.images} />}
             {b.text && (b.from === "out" ? <div className="btext"><Md text={b.text} /></div> : <div className="btext">{b.text}</div>)}
           </div>
         ))}
