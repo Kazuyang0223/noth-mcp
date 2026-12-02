@@ -110,5 +110,6 @@
   "frame.empty": "none yet: drag nodes inside",
   "palette.organize": "Organize",
   "task.all": "work",
-  "task.match": "work → if"
+  "task.match": "work → if",
+  "board.all": "every output"
 }

@@ -18,7 +18,7 @@ edges and nodes lighting up, so you can check the logic before an AI uses it. It
 
 ## 1. Install
 
-Run `installer/NOTH_0.2.4_x64-setup.exe` (Windows x64). It installs for the current user, without admin rights,
+Run `installer/NOTH_0.2.5_x64-setup.exe` (Windows x64). It installs for the current user, without admin rights,
 into `%LOCALAPPDATA%\NOTH\`:
 
 - `NOTH.exe`: the editor
@@ -62,7 +62,7 @@ The ready-made Claude Code agent `agents/noth-workflow.md` builds and edits work
 | Node | Ports | Behaviour |
 |---|---|---|
 | **Run** ▶ | out (Signal or ON/OFF) | Click ▶ to send its value (or ON). Every flow starts here |
-| **Task** ▭ | `enable` and `done` on top; in / out (any number) | A piece of AI work, written in **Do** (shown in its details panel, not on the node). The node draws what happens inside: inputs → **work** → outputs (dashed when Match decides), enable into the work and done out of it. It starts when a signal arrives, and sends to its outputs when finished. With several inputs, any one of them starts it; put an AND in front to wait for all of them |
+| **Task** ▭ | `enable` and `done` on top; in / out (any number) | A piece of AI work, written in **Do** (shown in its details panel, not on the node). Inside, it has the same wiring board as a Decision: in **Match** mode, result values on the left are wired to the outputs that should fire (drag ● to ●, click a wire to remove it); in **ALL** mode every output is wired. Click the **ALL ⇄ / Match ⇄** chip to switch. It starts when a signal arrives, and sends to its outputs when finished. With several inputs, any one of them starts it; put an AND in front to wait for all of them |
 | | Outputs: **ALL** | Sends to every output |
 | | Outputs: **Match** | Each output has a **when** list (for example `ok, yes`). Only outputs whose list matches the received value fire. An output's **send** value replaces the value that is passed on |
 | | `enable` | ON enables the task and OFF disables it (shown grey; signals that arrive are dropped). When unconnected, the task is always enabled |
@@ -166,7 +166,7 @@ AIはファイルを直接読むか、同梱のMCPサーバー経由で読み、
 
 ## 1. インストール
 
-`installer/NOTH_0.2.4_x64-setup.exe` を実行します。管理者権限は要りません。`%LOCALAPPDATA%\NOTH\` に次の2つが入ります。
+`installer/NOTH_0.2.5_x64-setup.exe` を実行します。管理者権限は要りません。`%LOCALAPPDATA%\NOTH\` に次の2つが入ります。
 
 - `NOTH.exe`：エディタ本体
 - `noth-mcp.exe`：AIクライアントが起動するMCPサーバー
@@ -207,7 +207,7 @@ Claude Code用のエージェント `agents/noth-workflow.md` を使うと、ワ
 | ノード | 働き |
 |---|---|
 | **実行** ▶ | ▶を押すと値（またはON）を送ります。フローの起点です |
-| **タスク** ▭ | AIの作業1つ。**作業内容**に書きます。作業内容はノード上には出さず、詳細パネルで表示します。ノードの中には「入力 → 作業 → 出力」の図と、上段に有効化／完了が描かれます。信号が届くと始まり、終わると出力へ送ります。入力が複数ある場合は、どれか1つ届けば始まります（全部そろうのを待つなら手前にANDを置きます） |
+| **タスク** ▭ | AIの作業1つ。**作業内容**に書きます。作業内容はノード上には出さず、詳細パネルで表示します。ノードの中はディシジョンと同じ配線盤です。「条件一致」では左の結果の値を出力へ線でつなぎ（●から●へドラッグ、線をクリックで削除）、「ALL」ではすべての出力につながります。「ALL ⇄／条件一致 ⇄」ボタンで切り替えます。信号が届くと始まり、終わると出力へ送ります。入力が複数ある場合は、どれか1つ届けば始まります（全部そろうのを待つなら手前にANDを置きます） |
 | 　出力 **ALL** | すべての出力へ送ります |
 | 　出力 **条件一致** | 各出力の**条件**（例：`ok, yes`）が、受けた値に合う出力だけへ送ります。**送る値**を設定すると、その値を送ります |
 | 　`有効化` | ONで有効、OFFで無効になります（灰色になり、届いた信号は捨てます）。未接続なら常に有効です |

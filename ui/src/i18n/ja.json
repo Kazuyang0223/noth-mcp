@@ -110,5 +110,6 @@
   "frame.empty": "まだありません（ノードを枠の中へドラッグ）",
   "palette.organize": "整理",
   "task.all": "作業",
-  "task.match": "作業→判定"
+  "task.match": "作業→判定",
+  "board.all": "すべての出力"
 }

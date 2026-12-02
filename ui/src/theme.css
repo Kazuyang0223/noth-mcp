@@ -372,3 +372,14 @@ h3 { margin: 0; font-size: 14px; font-weight: 600; }
 .tlabel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tin .tlabel { flex: 1; text-align: right; }
 .tpin { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); flex: none; }
+
+/* ---------- v2.5: task uses the wiring board ---------- */
+.modechip {
+  margin-left: auto; border: 1px solid var(--line-2); background: var(--surface-2); color: var(--muted);
+  font-size: 10px; border-radius: 6px; padding: 0 6px; height: 17px; cursor: pointer;
+}
+.modechip.on { border-color: var(--accent); color: var(--accent); }
+.modechip:hover { color: var(--text); }
+.bcase.all .blabel i { color: var(--muted); }
+.bpin.fixed { cursor: default; border-color: var(--muted); }
+.bpin.fixed:hover { background: var(--surface-2); }

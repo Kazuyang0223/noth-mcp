@@ -110,5 +110,6 @@
   "frame.empty": "暂无（把节点拖进框内）",
   "palette.organize": "整理",
   "task.all": "工作",
-  "task.match": "工作→判定"
+  "task.match": "工作→判定",
+  "board.all": "所有输出"
 }

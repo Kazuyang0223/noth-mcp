@@ -2,7 +2,7 @@
 
 Build AI workflows as node graphs, and save them as JSON an AI can follow.
 
-NOTH (v0.2.4) is a ComfyUI-style desktop editor (Tauri v2). You, or an AI through the bundled MCP server, connect nodes
+NOTH (v0.2.5) is a ComfyUI-style desktop editor (Tauri v2). You, or an AI through the bundled MCP server, connect nodes
 with signal edges. The saved `.json` file is an instruction sheet: it starts with a `howToFollow` text, so an AI
 that reads only the file knows how to work through it. The **Run** button simulates the flow, with signals moving
 along the edges, so you can see how the workflow behaves. It does not start any AI work.
@@ -36,7 +36,7 @@ copies nodes and pastes them at the mouse, and Ctrl+Z undoes. Click once to sele
 
 ## Install
 
-Download and run [`installer/NOTH_0.2.4_x64-setup.exe`](installer/NOTH_0.2.4_x64-setup.exe) (Windows x64, per-user, no admin).
+Download and run [`installer/NOTH_0.2.5_x64-setup.exe`](installer/NOTH_0.2.5_x64-setup.exe) (Windows x64, per-user, no admin).
 It installs `NOTH.exe` and `noth-mcp.exe` side by side in `%LOCALAPPDATA%\NOTH\`.
 
 Workflows are ordinary `.json` files wherever you save them. Use **File → New / Open / Save / Save As**; the
@@ -110,7 +110,7 @@ NOTHは、AIが従う「指示書（ワークフロー）」をノードでつ�
 実行ボタンを押すと、信号の流れをシミュレーションで確認できます。AIの作業が始まるわけではありません。
 MCPサーバーは、インストールした各ユーザーのPC上だけで動きます。
 
-1. [`installer/NOTH_0.2.4_x64-setup.exe`](installer/NOTH_0.2.4_x64-setup.exe) を実行してインストールします。
+1. [`installer/NOTH_0.2.5_x64-setup.exe`](installer/NOTH_0.2.5_x64-setup.exe) を実行してインストールします。
 2. 「ファイル → AIと接続（MCP）」からパスをコピーし、AIクライアントに登録します。
 3. UIは英語・日本語・中国語に対応しています（設定 → 言語）。
 
